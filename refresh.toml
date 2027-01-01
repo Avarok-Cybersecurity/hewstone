@@ -21,16 +21,14 @@ actions = [
   { label = "See the benchmarks", href = "/#benchmarks" },
 ]
 migration = [
-  "# package.json and one import",
+  "# package.json, and the same name in the import",
   '- "@cdktf/hcl2json": "0.21.0"',
   '+ "@avarok/hewstone": "0.1.0"',
-  '- import { parse, convertFiles } from "@cdktf/hcl2json";',
-  '+ import { parse, convertFiles } from "@avarok/hewstone";',
 ]
 
 [[stats]]
 label = "other packages"
-sub = "{replaces.name} {replaces.version} has 4, and 7 Go modules inside"
+sub = "@cdktf/hcl2json 0.21.0 has 4, and 7 Go modules inside"
 value = "0"
 
 [[stats]]
