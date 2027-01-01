@@ -32,7 +32,7 @@ a pull request.
 
 ## The case against, as strong as I can make it
 
-**"Parsing is not my bottleneck."** It almost never is. Once the original is loaded, a normal file takes it a few milliseconds. You would
+**"Parsing is not my bottleneck."** It almost never is. Once the original is loaded, it needs less than 20 milliseconds for a normal file. You would
 notice the difference in a command that starts, reads a few files and ends, in a function with little memory, or over thousands of files.
 If you have none of these, speed is no reason.
 
