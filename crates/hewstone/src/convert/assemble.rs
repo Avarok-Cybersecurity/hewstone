@@ -19,12 +19,30 @@ pub struct Item {
     /// Its keys in `path`: one, or for a block its type and its labels.
     pub path: (usize, usize),
     pub block: bool,
+    /// The first bytes of its first key, as a number that sorts like the key.
+    pub start: u64,
     /// Where it stands in the output. That of a block is its value, that of others has the key in front.
     pub from: usize,
     pub to: usize,
 }
 
+/// The first eight bytes of a key as a number, with zeros after a short one.
+fn start_of(key: &[u8]) -> u64 {
+    match key.first_chunk() {
+        Some(bytes) => u64::from_be_bytes(*bytes),
+        None => {
+            (0..8).fold(0, |number, at| number << 8 | u64::from(key.get(at).copied().unwrap_or(0)))
+        }
+    }
+}
+
 impl Converter<'_> {
+    /// Notes an item that has been written from `from` to the end of the output.
+    pub(super) fn add_item(&mut self, path: (usize, usize), block: bool, from: usize) {
+        let start = start_of(self.key_text(self.path[path.0]));
+        self.items.push(Item { path, block, start, from, to: self.out.len() });
+    }
+
     pub(super) fn key_text(&self, key: Key) -> &[u8] {
         if key.source {
             &self.source[key.from..key.to]
@@ -39,7 +57,7 @@ impl Converter<'_> {
 
     pub(super) fn compare(&self, a: &Item, b: &Item) -> Ordering {
         let texts = |item| self.path_of(item).iter().map(|key| self.key_text(*key));
-        texts(a).cmp(texts(b))
+        a.start.cmp(&b.start).then_with(|| texts(a).cmp(texts(b)))
     }
 
     /// How many keys two items share from the first on.
@@ -113,8 +131,13 @@ impl Converter<'_> {
             spare.resize(spare.len() + last.path.1 - last.path.0 - 1, b'}');
         }
         spare.push(b'}');
-        self.out.truncate(open);
-        self.out.extend_from_slice(&spare);
+        if open == 0 {
+            // The whole file: nothing stands before it.
+            core::mem::swap(self.out, &mut spare);
+        } else {
+            self.out.truncate(open);
+            self.out.extend_from_slice(&spare);
+        }
         self.spare = spare;
     }
 }

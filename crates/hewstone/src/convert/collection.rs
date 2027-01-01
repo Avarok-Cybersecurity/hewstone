@@ -1,7 +1,7 @@
 //! Arrays, objects, `for` expressions and calls: everything between brackets.
 
 use super::{
-    assemble::{Item, Key},
+    assemble::Key,
     expression::{Form, Want},
     Converter, Step, Stop,
 };
@@ -115,7 +115,7 @@ impl Converter<'_> {
         push_string(self.out, &text[key.from..key.to]);
         self.out.push(b':');
         self.expression(Want::Value)?;
-        self.items.push(Item { path: (path, path + 1), block: false, from, to: self.out.len() });
+        self.add_item((path, path + 1), false, from);
         Ok(())
     }
 

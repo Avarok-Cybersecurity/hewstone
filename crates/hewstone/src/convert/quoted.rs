@@ -5,10 +5,8 @@ use super::{
     template::{End, Template},
     Converter, Step, Stop,
 };
+use crate::bytes::{self, COMPOSED, STRING};
 use alloc::string::String;
-
-/// The first byte of U+0300. Text with no byte from here on is in its normal form already.
-const MAY_NEED_NORMALIZING: u8 = 0xcc;
 
 impl Converter<'_> {
     /// Reads a string from its opening quote on.
@@ -111,6 +109,7 @@ impl Converter<'_> {
     fn scan(&mut self) -> Step<Scanned> {
         let mut found = Scanned { from: self.at, to: 0, escapes: false, normalize: false };
         loop {
+            self.at = bytes::find(self.source, self.at, STRING | COMPOSED);
             match self.peek() {
                 b'"' => break,
                 b'\\' => {
@@ -124,9 +123,9 @@ impl Converter<'_> {
                 },
                 b'\n' | b'\r' => return Err(Stop::Invalid),
                 0 if self.at >= self.source.len() => return Err(Stop::Invalid),
-                byte => {
-                    found.normalize |= byte >= MAY_NEED_NORMALIZING;
-                    self.at += 1;
+                _ => {
+                    found.normalize = true;
+                    self.at = bytes::find(self.source, self.at, STRING);
                 }
             }
         }

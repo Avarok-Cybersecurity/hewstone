@@ -5,6 +5,7 @@ use super::{
     template::{End, Template},
     Converter, Step, Stop,
 };
+use crate::bytes::{self, COMPOSED, HEREDOC};
 use alloc::vec::Vec;
 
 /// A part of a template in `raw`.
@@ -90,21 +91,25 @@ impl Converter<'_> {
     /// The length of the text up to `${`, `%{` or the end of the line, which is part of it.
     fn line_length(&self) -> Step<(usize, bool)> {
         let rest = &self.source[self.at..];
-        let (mut at, mut normalize) = (0, false);
+        // Most lines are plain text.
+        let (mut at, mut normalize) = (bytes::find(rest, 0, HEREDOC | COMPOSED), false);
         let byte = |at: usize| rest.get(at).copied().unwrap_or(0);
         loop {
             match byte(at) {
                 b'\n' => return Ok((at + 1, normalize)),
-                b'\r' if byte(at + 1) != b'\n' => return Err(Stop::Invalid),
+                b'\r' if byte(at + 1) == b'\n' => at += 1,
+                b'\r' => return Err(Stop::Invalid),
                 sign @ (b'$' | b'%') => match (byte(at + 1), byte(at + 2)) {
                     (b'{', _) => return Ok((at, normalize)),
-                    (next, b'{') if next == sign => at += 3,
-                    _ => at += 1,
+                    (next, b'{') if next == sign => {
+                        at = bytes::find(rest, at + 3, HEREDOC | COMPOSED)
+                    }
+                    _ => at = bytes::find(rest, at + 1, HEREDOC | COMPOSED),
                 },
                 0 if at >= rest.len() => return Err(Stop::Invalid),
-                other => {
-                    normalize |= other >= 0xcc;
-                    at += 1;
+                _ => {
+                    normalize = true;
+                    at = bytes::find(rest, at, HEREDOC);
                 }
             }
         }

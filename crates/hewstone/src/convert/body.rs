@@ -81,7 +81,7 @@ impl Converter<'_> {
         let keys = (path, self.path.len());
         let from = self.out.len();
         self.deeper(Self::block_content)?;
-        self.items.push(Item { path: keys, block: true, from, to: self.out.len() });
+        self.add_item(keys, true, from);
         if let Some(mut failure) = self.failure.take() {
             failure.blocks += 1;
             failures.block.get_or_insert((self.items.len() - 1, failure));
@@ -99,7 +99,7 @@ impl Converter<'_> {
         push_string(self.out, &self.source[name.from..name.to]);
         self.out.push(b':');
         self.expression(Want::Value)?;
-        self.items.push(Item { path: (path, path + 1), block: false, from, to: self.out.len() });
+        self.add_item((path, path + 1), false, from);
         if let Some(failure) = self.failure.take() {
             failures.attribute.get_or_insert(failure);
         }

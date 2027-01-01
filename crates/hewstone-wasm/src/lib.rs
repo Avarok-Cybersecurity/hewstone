@@ -5,7 +5,7 @@
 //! compiler, because two functions of one name would clash when they are linked; each says so.
 #![deny(unsafe_code)]
 
-use std::cell::RefCell;
+use std::{borrow::Cow, cell::RefCell};
 
 #[derive(Default)]
 struct Buffers {
@@ -36,7 +36,8 @@ extern "C" fn convert(name: usize, len: usize) -> u32 {
         let (name, text) = buffers.input[..len].split_at(name);
         buffers.output.clear();
         // The host encodes the text; this only makes sure of it.
-        let text = String::from_utf8_lossy(text);
+        let text =
+            std::str::from_utf8(text).map_or_else(|_| String::from_utf8_lossy(text), Cow::Borrowed);
         match hewstone::write_json(&text, &mut buffers.output) {
             Ok(()) => 1,
             Err(error) => {

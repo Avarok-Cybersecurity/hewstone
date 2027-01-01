@@ -16,6 +16,7 @@ pub mod number;
 pub mod quoted;
 mod template;
 
+use crate::bytes::{find_line_feed, is, skip, skip_spaces, INSIDE_NAME, NAME};
 use crate::{
     failure::{Failure, Kind},
     unicode::Unicode,
@@ -150,10 +151,24 @@ impl Converter<'_> {
     }
 
     /// Skips white space and comments: what stands between two tokens.
+    #[inline]
     fn space(&mut self) -> Step<()> {
+        // Mostly a single space or none.
+        if self.peek() == b' ' {
+            self.at += 1;
+        }
+        if is(self.peek(), NAME | INSIDE_NAME) {
+            Ok(())
+        } else {
+            self.more_space()
+        }
+    }
+
+    fn more_space(&mut self) -> Step<()> {
         loop {
             match self.peek() {
-                b' ' | b'\t' => self.at += 1,
+                b' ' => self.at = skip_spaces(self.source, self.at),
+                b'\t' => self.at += 1,
                 b'/' if self.byte(self.at + 1) == b'*' => match self.text[self.at + 2..].find("*/")
                 {
                     Some(length) => self.at += length + 4,
@@ -172,9 +187,7 @@ impl Converter<'_> {
             (b'\n', _) => self.at += 1,
             (b'\r', b'\n') => self.at += 2,
             (b'#', _) | (b'/', b'/') => {
-                let rest = &self.source[self.at..];
-                self.at +=
-                    rest.iter().position(|byte| *byte == b'\n').map_or(rest.len(), |end| end + 1);
+                self.at = (find_line_feed(self.source, self.at) + 1).min(self.source.len());
             }
             _ => return Ok(false),
         }
@@ -184,14 +197,12 @@ impl Converter<'_> {
     /// Takes a name if one is next.
     fn name(&mut self) -> Option<Span> {
         let from = self.at;
+        if is(self.peek(), INSIDE_NAME) {
+            return None;
+        }
         loop {
-            let byte = self.peek();
-            let inside = byte.is_ascii_alphabetic()
-                || byte == b'_'
-                || (self.at > from && (byte.is_ascii_digit() || byte == b'-'));
-            if inside {
-                self.at += 1;
-            } else if byte < 0x80 {
+            self.at = skip(self.source, self.at, NAME | INSIDE_NAME);
+            if self.peek() < 0x80 {
                 break;
             } else {
                 let character = self.text[self.at..].chars().next()?;
