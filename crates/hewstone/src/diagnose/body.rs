@@ -221,7 +221,7 @@ impl<'a> Parser<'a> {
         match next.kind {
             Kind::CloseBrace => {
                 self.take();
-                return Flow::Go;
+                Flow::Go
             }
             Kind::Comma => self.error(next.span(), INVALID_SINGLE, "Single-line block syntax can include only one argument definition. To define multiple arguments, use the multi-line block syntax with one argument definition per line."),
             Kind::Newline => self.error(next.span(), INVALID_SINGLE, "An argument definition on the same line as its containing block creates a single-line block definition, which must also be closed on the same line. Place the block's closing brace immediately after the argument definition."),

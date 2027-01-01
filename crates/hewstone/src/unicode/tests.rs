@@ -32,7 +32,6 @@ fn what_a_reader_sees_as_one_counts_as_one() {
     ] {
         assert_eq!(unicode.count_visible(text), count, "{text:?}");
     }
-    assert_eq!(unicode.first_visible("e\u{301}x"), 3);
 }
 
 #[test]

@@ -92,10 +92,3 @@ pub fn count(ranges: &Ranges, text: &str) -> usize {
     let mut state = State::new(first);
     1 + characters.filter(|next| state.breaks(*next)).count()
 }
-
-pub fn first(ranges: &Ranges, text: &str) -> usize {
-    let mut characters = text.char_indices();
-    let Some((_, first)) = characters.next() else { return 0 };
-    let mut state = State::new(class(ranges, first));
-    characters.find(|(_, next)| state.breaks(class(ranges, *next))).map_or(text.len(), |(at, _)| at)
-}

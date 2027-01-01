@@ -134,4 +134,4 @@ jobs:
           fi
           tarballs=("$RUNNER_TEMP"/package/*.tgz)
           [ "${#tarballs[@]}" -eq 1 ] || { echo "::error::expected one tarball, found ${#tarballs[@]}"; exit 1; }
-          npm publish "${tarballs[0]}" --access public --provenance
+          npm publish "${tarballs[0]}" --access public --provenance --loglevel verbose

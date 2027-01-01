@@ -5,6 +5,7 @@
 //! shown always or only as long as no serious error was found; see `docs/spec/04-errors.md`.
 
 mod body;
+mod call;
 mod collection;
 mod directive;
 mod expression;
@@ -12,6 +13,7 @@ mod lexer;
 mod lexical;
 mod position;
 mod recovery;
+mod signs;
 mod template;
 mod token;
 

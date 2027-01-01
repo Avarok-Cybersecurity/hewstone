@@ -33,11 +33,6 @@ impl Unicode {
         grapheme::count(self.visible(), text)
     }
 
-    /// The length in bytes of the first visible character.
-    pub fn first_visible(&self, text: &str) -> usize {
-        grapheme::first(self.visible(), text)
-    }
-
     /// Appends the text in the normal form NFC.
     pub fn normalize(&self, text: &str, out: &mut alloc::string::String) {
         if text.chars().all(|character| character < normalize::FIRST_AFFECTED) {

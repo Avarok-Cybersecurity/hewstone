@@ -25,8 +25,8 @@ pub struct Template<'n> {
 pub enum End {
     Template,
     Else,
-    EndIf,
-    EndFor,
+    If,
+    For,
 }
 
 impl Converter<'_> {
@@ -96,8 +96,8 @@ impl Converter<'_> {
                 return self.for_directive(template).map(|()| None);
             }
             b"else" => End::Else,
-            b"endif" => End::EndIf,
-            b"endfor" => End::EndFor,
+            b"endif" => End::If,
+            b"endfor" => End::For,
             _ => return Err(Stop::Invalid),
         };
         self.end_marker(template)?;
@@ -109,12 +109,12 @@ impl Converter<'_> {
         self.end_marker(template)?;
         self.push_marker(template, &["if ", &self.text[condition.from..condition.to]]);
         match self.parts(template)? {
-            End::EndIf => {}
+            End::If => {}
             End::Else => {
                 let marker = self.raw.len();
                 self.push_marker(template, &["else"]);
                 let text = self.raw.len();
-                if self.parts(template)? != End::EndIf {
+                if self.parts(template)? != End::If {
                     return Err(Stop::Invalid);
                 }
                 if self.raw.len() == text {
@@ -142,7 +142,7 @@ impl Converter<'_> {
             template,
             &["for ", &text[first.0..first.1], comma, second, " in ", collection],
         );
-        if self.parts(template)? != End::EndFor {
+        if self.parts(template)? != End::For {
             return Err(Stop::Invalid);
         }
         self.push_marker(template, &["endfor"]);

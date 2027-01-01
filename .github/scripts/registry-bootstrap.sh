@@ -179,7 +179,7 @@ bootstrap_npm() {
     npmrc=$(mktemp)
     # shellcheck disable=SC2016
     printf '//registry.npmjs.org/:_authToken=${NODE_AUTH_TOKEN}\n' >"$npmrc"
-    NODE_AUTH_TOKEN="$token" NPM_CONFIG_USERCONFIG="$npmrc" npm publish "$tarball" --access public --provenance
+    NODE_AUTH_TOKEN="$token" NPM_CONFIG_USERCONFIG="$npmrc" npm publish "$tarball" --access public --provenance --loglevel verbose
     rm -f "$npmrc"
   fi
   for ((i = 1; i <= NPM_POLL_ATTEMPTS; i++)); do

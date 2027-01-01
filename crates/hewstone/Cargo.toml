@@ -1,7 +1,8 @@
 [package]
 name = "hewstone"
 description = "HCL, the configuration language of Terraform, to JSON text. No dependencies, no unsafe code, no_std, WebAssembly."
-documentation = "https://docs.rs/hewstone"
+# The library inside the npm package @avarok/hewstone.
+publish = false
 readme = "README.md"
 keywords = ["hcl", "terraform", "json", "parser", "no_std"]
 categories = ["parser-implementations", "no-std", "wasm", "config"]
@@ -12,7 +13,6 @@ license.workspace = true
 authors.workspace = true
 repository.workspace = true
 homepage.workspace = true
-include = ["src/**", "README.md", "LICENSE-*", "NOTICE"]
 
 [lints]
 workspace = true

@@ -58,6 +58,14 @@ jobs:
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo test --locked -p hewstone
+      # The tests that Unicode publishes for the version that the original has.
+      - if: runner.os == 'Linux'
+        run: |
+          mkdir "$RUNNER_TEMP/ucd"
+          for file in auxiliary/GraphemeBreakTest.txt NormalizationTest.txt; do
+            curl -fsS --retry 3 -o "$RUNNER_TEMP/ucd/$(basename "$file")" "https://www.unicode.org/Public/15.0.0/ucd/$file"
+          done
+          UCD="$RUNNER_TEMP/ucd" cargo test --locked -p hewstone -- --ignored
 
   node:
     name: Node.js ${{ matrix.node }}, ${{ matrix.os }}
@@ -126,7 +134,7 @@ jobs:
       - run: npm run build
       - run: node compat/fetch.mjs "$RUNNER_TEMP/corpus"
       - run: node compat/compare.mjs "$RUNNER_TEMP/corpus"
-      - run: node compat/mutate.mjs "$RUNNER_TEMP/corpus"
+      - run: node compat/mutate.mjs 40000 1
 
   fuzz:
     name: fuzz
@@ -142,7 +150,7 @@ jobs:
       - run: node fuzz/seeds.mjs
       - run: cargo +nightly fuzz run json -- -max_total_time=180 -rss_limit_mb=1024
 
-  publish-dry-run:
+  release-rehearsal:
     name: release rehearsal
     runs-on: ubuntu-latest
     steps:
@@ -150,5 +158,12 @@ jobs:
         with:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
       - run: bash .github/scripts/registry-bootstrap.test.sh .github/scripts/registry-bootstrap.sh
-      - run: cargo publish -p hewstone --dry-run --locked
+      - run: npm ci --ignore-scripts
+      - run: npm run build
+      - run: npm publish --dry-run --access public

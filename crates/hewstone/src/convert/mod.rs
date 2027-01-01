@@ -15,6 +15,7 @@ pub mod heredoc;
 pub mod number;
 pub mod quoted;
 mod template;
+mod term;
 
 use crate::bytes::{find_line_feed, is, skip, skip_spaces, INSIDE_NAME, NAME};
 use crate::{
