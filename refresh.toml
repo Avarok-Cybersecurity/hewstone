@@ -4,6 +4,7 @@
 
 manifest = "package.json"
 contact = "contact@avarok.net"
+installCommand = "npm install --save-exact @avarok/hewstone@0.1.0"
 docsDirs = ["docs", "docs/design"]
 docsDescription = "The {name} documentation: compatibility with {replaces.name} {replaces.version}, design notes, how equal results are checked and the benchmark method."
 homeCards = ["How it works", "What this does not prove"]
