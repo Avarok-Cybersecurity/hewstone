@@ -40,8 +40,10 @@ impl Parser<'_> {
             let _ = parser.first_error(next.span(), summary, "Expected a closing brace to end the sequence, but found extra characters.");
             Flow::Leave
         });
+        // After an error the marker goes up to where reading stopped.
+        let end = self.with_lines(true, Self::peek).to;
         self.skip_past(Kind::EndSequence);
-        markers.push(Marker { word, span: (open.from, self.end()) });
+        markers.push(Marker { word, span: (open.from, end) });
         if !self.recovering {
             flow = Flow::Go;
         }

@@ -33,7 +33,7 @@ pub fn check(text: &str, tokens: &[Token]) -> Vec<Diagnostic> {
                 "The \";\" character is not valid. Use newlines to separate arguments and blocks, and commas to separate items in collection values.",
             ),
             Kind::Backtick => (
-                count(&mut counts.backticks) == 1,
+                matches!(count(&mut counts.backticks), 1 | 3),
                 INVALID,
                 "The \"`\" character is not valid. To create a multi-line string, use the \"heredoc\" syntax, like \"<<EOT\".",
             ),
@@ -59,6 +59,11 @@ pub fn check(text: &str, tokens: &[Token]) -> Vec<Diagnostic> {
                 true,
                 "Invalid multi-line string",
                 "Quoted strings may not be split over multiple lines. To produce a multi-line string, either use the \\n escape to represent a newline character or use the \"heredoc\" multi-line template syntax.",
+            ),
+            Kind::Unknown if matches!(&text[token.from..token.to], "\u{201c}" | "\u{201d}") => (
+                true,
+                INVALID,
+                "\"Curly quotes\" are not valid here. These can sometimes be inadvertently introduced when sharing code via documents or discussion forums. It might help to replace the character with a \"straight quote\".",
             ),
             Kind::Unknown => (true, INVALID, "This character is not used within the language."),
             _ => continue,

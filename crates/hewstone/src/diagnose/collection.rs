@@ -198,6 +198,7 @@ impl Parser<'_> {
                 return Flow::Go;
             }
             if self.expression() == Flow::Leave {
+                self.skip_past(Kind::CloseParenthesis);
                 return Flow::Leave;
             }
             let next = self.peek();

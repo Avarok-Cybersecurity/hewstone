@@ -16,17 +16,18 @@ type Names<'a> = BTreeMap<&'a str, Span>;
 
 impl<'a> Parser<'a> {
     /// Reads items up to and with the closing token.
-    pub(super) fn body(&mut self, close: Kind) {
+    /// Whether that token was there.
+    pub(super) fn body(&mut self, close: Kind) -> bool {
         let mut names = Names::new();
         loop {
             let token = self.peek();
             match token.kind {
                 kind if kind == close => {
                     self.take();
-                    return;
+                    return true;
                 }
                 // The block that is open says it.
-                Kind::End => return,
+                Kind::End => return false,
                 Kind::Newline => {
                     self.take();
                 }
@@ -38,7 +39,7 @@ impl<'a> Parser<'a> {
                     } else {
                         self.first_error(token.span(), REQUIRED, REQUIRED_HERE)
                     };
-                    return self.skip_past(close);
+                    return self.skip_past(close).kind == close;
                 }
             }
         }
@@ -106,9 +107,7 @@ impl<'a> Parser<'a> {
                 }
                 Kind::OpenQuote => {
                     self.take();
-                    if self.label() == Flow::Leave {
-                        return Flow::Leave;
-                    }
+                    self.label();
                     continue;
                 }
                 Kind::Newline => "A block definition must have block content delimited by \"{\" and \"}\", starting on the same line as the block header.",
@@ -151,8 +150,7 @@ impl<'a> Parser<'a> {
         let first = self.peek();
         match first.kind {
             Kind::Newline | Kind::CloseBrace | Kind::End => {
-                self.body(Kind::CloseBrace);
-                if self.tokens[self.at].kind == Kind::End && self.last_kind() != Some(Kind::CloseBrace) {
+                if !self.body(Kind::CloseBrace) {
                     self.unclosed(open);
                 }
                 Flow::Go
@@ -167,14 +165,13 @@ impl<'a> Parser<'a> {
         }
     }
 
-    fn last_kind(&self) -> Option<Kind> {
-        self.at.checked_sub(1).map(|last| self.tokens[last].kind)
-    }
-
     /// The only attribute of a block on one line.
     fn single(&mut self, open: Token, name: Token) -> Flow {
+        // Before the value is complete, the rest of the line is skipped first, even with the closing brace.
         if name.kind != Kind::Name {
-            return self.error(name.span(), REQUIRED, REQUIRED_HERE);
+            let flow = self.error(name.span(), REQUIRED, REQUIRED_HERE);
+            self.skip_line();
+            return flow;
         }
         self.take();
         let next = self.peek();
@@ -182,11 +179,18 @@ impl<'a> Parser<'a> {
             Kind::Equals => self.take(),
             Kind::OpenBrace | Kind::OpenQuote | Kind::Name => {
                 let text = self.text_of(name);
-                return self.error((name.from, next.to), "Argument definition required", format!("A single-line block definition can contain only a single argument. If you meant to define argument \"{text}\", use an equals sign to assign it a value. To define a nested block, place it on a line of its own within its parent block."));
+                let flow = self.error((name.from, next.to), "Argument definition required", format!("A single-line block definition can contain only a single argument. If you meant to define argument \"{text}\", use an equals sign to assign it a value. To define a nested block, place it on a line of its own within its parent block."));
+                self.skip_line();
+                return flow;
             }
-            _ => return self.error(name.span(), REQUIRED, USE_EQUALS),
+            _ => {
+                let flow = self.error(name.span(), REQUIRED, USE_EQUALS);
+                self.skip_line();
+                return flow;
+            }
         };
         if self.expression() == Flow::Leave {
+            self.skip_line();
             return Flow::Leave;
         }
         let next = self.peek();

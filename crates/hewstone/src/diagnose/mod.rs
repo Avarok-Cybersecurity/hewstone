@@ -88,7 +88,7 @@ pub fn diagnose(text: &str) -> Diagnosis {
         deep: None,
         found,
     };
-    parser.body(Kind::End);
+    let _ = parser.body(Kind::End);
     let Parser { found, deep, .. } = parser;
     Diagnosis { found, deep, positions: Positions::new(tokens, unicode) }
 }

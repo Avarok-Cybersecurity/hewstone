@@ -16,6 +16,7 @@ impl Parser<'_> {
         let free = core::mem::replace(&mut self.free, false);
         let mut markers = alloc::vec::Vec::new();
         let mut flow = Flow::Go;
+        let first = self.at;
         let end = loop {
             let token = self.take();
             let part = match token.kind {
@@ -24,14 +25,13 @@ impl Parser<'_> {
                     self.escapes(token);
                     Flow::Go
                 }
-                Kind::Interpolation => self.interpolation(token),
+                Kind::Interpolation => self.interpolation(self.tokens[first]),
                 Kind::Directive => self.directive(token, &mut markers),
                 Kind::CloseQuote | Kind::CloseHeredoc => break token,
                 _ => {
                     let part = self.first_error(token.span(), "Unterminated template string", "No closing marker was found for the string.");
-                    self.skip_past(if open == Kind::OpenQuote { Kind::CloseQuote } else { Kind::CloseHeredoc });
                     flow = if part == Flow::Leave { part } else { flow };
-                    break token;
+                    break self.skip_past(if open == Kind::OpenQuote { Kind::CloseQuote } else { Kind::CloseHeredoc });
                 }
             };
             if part == Flow::Leave {
@@ -45,7 +45,8 @@ impl Parser<'_> {
         flow
     }
 
-    fn interpolation(&mut self, open: Token) -> Flow {
+    /// An interpolation after its `${`. `first` is the first token of the template.
+    fn interpolation(&mut self, first: Token) -> Flow {
         let mut flow = self.with_lines(true, Self::expression);
         if flow == Flow::Go {
             let next = self.with_lines(true, Self::peek);
@@ -54,14 +55,15 @@ impl Parser<'_> {
                     self.take();
                     return Flow::Go;
                 }
-                Kind::CloseQuote => "the quoted template",
+                // The quote that was meant to end the string.
+                Kind::OpenQuote => "the quoted template",
                 Kind::End => "the file",
                 _ => "",
             };
             flow = if where_to.is_empty() {
                 self.first_error(next.span(), "Extra characters after interpolation expression", EXTRA)
             } else {
-                self.first_error(open.span(), "Unclosed template interpolation sequence", format!("There is no closing brace for this interpolation sequence before the end of {where_to}. This might be caused by incorrect nesting inside the given expression."))
+                self.first_error(first.span(), "Unclosed template interpolation sequence", format!("There is no closing brace for this interpolation sequence before the end of {where_to}. This might be caused by incorrect nesting inside the given expression."))
             };
         }
         self.skip_past(Kind::EndSequence);
@@ -87,11 +89,11 @@ impl Parser<'_> {
     }
 
     /// A label after its opening quote.
-    pub(super) fn label(&mut self) -> Flow {
+    pub(super) fn label(&mut self) {
         loop {
             let token = self.take();
             match token.kind {
-                Kind::CloseQuote => return Flow::Go,
+                Kind::CloseQuote => return,
                 Kind::Quoted => self.escapes(token),
                 Kind::Interpolation | Kind::Directive => {
                     let sign = &self.text[token.from..=token.from];
@@ -100,12 +102,12 @@ impl Parser<'_> {
                 }
                 Kind::End => {
                     self.note(Diagnostic::new(token.span(), "Unterminated string literal", "Unable to find the closing quote mark before the end of the file."));
-                    return Flow::Go;
+                    return;
                 }
                 _ => {
                     let _ = self.error(token.span(), "Invalid string literal", "This item is not valid in a string literal.");
                     self.skip_past(Kind::CloseQuote);
-                    return Flow::Leave;
+                    return;
                 }
             }
         }

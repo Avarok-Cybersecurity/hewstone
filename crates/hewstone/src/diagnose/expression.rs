@@ -50,8 +50,9 @@ impl Parser<'_> {
         let mut flow = self.value();
         // The `*` of a `.*` that is not ended by a bracket yet.
         let mut star: Option<Token> = None;
-        while flow == Flow::Go {
-            flow = match self.peek().kind {
+        loop {
+            // A value or a member that is missing does not keep the next ones from being read.
+            let next = match self.peek().kind {
                 Kind::Dot => {
                     self.take();
                     self.member(&mut star)
@@ -61,10 +62,12 @@ impl Parser<'_> {
                     star = None;
                     self.element()
                 }
-                _ => break,
+                _ => return flow,
             };
+            if next == Flow::Leave {
+                flow = next;
+            }
         }
-        flow
     }
 
     fn member(&mut self, star: &mut Option<Token>) -> Flow {
@@ -90,10 +93,9 @@ impl Parser<'_> {
             }
             (_, star) => {
                 let (summary, detail) = ("Invalid attribute name", "An attribute name is required after a dot.");
-                return if star.is_some() {
-                    self.first_error(next.span(), summary, detail)
-                } else {
-                    self.error(next.span(), summary, detail)
+                return match star {
+                    Some(star) => self.first_error(star.span(), summary, detail),
+                    None => self.error(next.span(), summary, detail),
                 };
             }
         }
@@ -111,8 +113,10 @@ impl Parser<'_> {
             if parser.accept(Kind::CloseBracket).is_some() {
                 return Flow::Go;
             }
-            parser.skip_past(Kind::CloseBracket);
-            let place = parser.tokens[parser.at - usize::from(parser.peek().kind != Kind::End)].span();
+            if parser.recovering {
+                return Flow::Go;
+            }
+            let place = parser.skip_past(Kind::CloseBracket).span();
             if star {
                 parser.first_error(place, "Missing close bracket on splat index", "The star for a full splat operator must be immediately followed by a closing bracket (\"]\").")
             } else {
@@ -146,7 +150,12 @@ impl Parser<'_> {
             Kind::OpenParenthesis => {
                 self.take();
                 self.with_lines(true, |parser| {
-                    if parser.expression() == Flow::Leave {
+                    let before = parser.found.len();
+                    let flow = parser.expression();
+                    // Any message from inside, also a harmless one, ends the whole expression.
+                    if flow == Flow::Leave || parser.found.len() > before {
+                        parser.recovering = true;
+                        parser.skip_past(Kind::CloseParenthesis);
                         return Flow::Leave;
                     }
                     if parser.accept(Kind::CloseParenthesis).is_some() {
