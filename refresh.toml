@@ -14,7 +14,7 @@ applicationSubCategory = "Node.js library"
 
 [hero]
 headline = "Terraform files to JSON, with nothing else to install."
-lede = "The parse and convertFiles of {replaces.name}, whose repository was archived in December 2025. The same JSON and the same error messages, no dependencies, and a module of 219 KB in place of 6.5 MB."
+lede = "The functions of {replaces.name}, whose repository was archived in December 2025. The same JSON, syntax trees and error messages, no dependencies, and a module of 300 KB in place of 6.5 MB."
 actions = [
   { label = "Get started", href = "/#quick-start" },
   { label = "See the benchmarks", href = "/#benchmarks" },

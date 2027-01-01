@@ -56,7 +56,9 @@ counts UTF-8 bytes from 0. In `meta`, `value` is always the source text of the n
 - Number in a segment: at most 10 digits, trailing zeros dropped, `1e+20` from 21 digits or below 0.0001 (`x[1e3]` => `1000`, `x[1e-7]` => `1e-07`).
   From an exponent of 10 digits on `1.5e+10` unless all digits fit: the form is the shorter-exponent rule of C's `%.10g`.
 - Text in a segment: the value with escapes applied and NFC, between plain quotes, nothing escaped again.
-- `fullAccessor`: names with dots, indexes in brackets: `x.0["k"]` => `x[0]["k"]`, `x[true]` => `x[]`.
+- `fullAccessor`: names with dots, indexes in brackets: `x.0["k"]` => `x[0]["k"]`, `x[true]` => `x[]`. What comes first has neither:
+  `f()[0].a` => `0.a`, `f()[null].a` => `a`.
+- `name` of a call is without the white space and comments in it, `f:: g()` => `f::g`; `nameRange` is all of it.
 - After `.*` the item of the splat starts at the next step: `x.*.y` has `each` with the value `.y`. After `[*]` it starts at the marker: `[*].y`.
   `[*]` takes all steps that follow, `.*` only names and numbers; what follows then is around the splat.
 
@@ -75,7 +77,10 @@ counts UTF-8 bytes from 0. In `meta`, `value` is always the source text of the n
    show the wrapped text and positions in it.
 2. Every `scopeTraversal` in the order of the tree gives `{value, startPosition, endPosition}`: the segments joined by `.` (`x[0].y` => `x.0.y`, `x["k"]` =>
    `x."k"`), and the bytes of its range, counted in the text that was given. A `segment` that is missing ends value and range before it.
-3. Names that a `for` introduces are left out in all of that `for`, also in its collection.
+3. Of a `for`, in brackets or as `%{for}`, only the collection and the condition are looked at, not the key and the value:
+   `${[for a in b.c : d.e if f.g]}` => `b.c`, `f.g`. One in parentheses is not looked at either: `${[for a in (b.c) : a]}` => none. Of two
+   parts with the same text the first one counts: in `[for a in b.c : x.y if x.y]` the places are those of the value. In both, a traversal with a step that has the name of a variable of this `for` is
+   left out, wherever that step stands: for `a`, `b.a.c` too, but not `b["a"]`.
 
 As the text becomes a string, only what stands in `${ }` and `%{ }` is found: `x.y` => `[]`, `${x.y}` => one.
 Escapes that the wrapping adds are not taken off the positions: `a "b" %{if x.y}a%{endif}` starts at 13, not at 11.
@@ -89,13 +94,14 @@ Synchronous. In this order:
 | Input | `wrap` | `wrapOffset` |
 |---|---|---|
 | `true`, `false`, and everything that JavaScript's `Number` accepts, so also the empty string and white space | as it is | 0 |
-| begins with `"`, has a line feed | `<<EOE\n` + text without its first and last character + `\nEOE\n` | 5 |
-| begins with `"`, otherwise | below | 0 |
+| begins with `"`, has a line feed | `<<EOE\n` + text* without its first and last character + `\nEOE\n` | 5 |
+| begins with `"`, otherwise | text* | 0 |
 | begins with `<<` | with a line feed at the end if there is none | 0 |
 | begins with `[` or `{` | as it is | 0 |
-| anything else, also with line feeds | `"` + text + `"` | 1 |
+| anything else, also with line feeds | `"` + text* + `"` | 1 |
 
-Quotes inside a quoted text get a backslash, also those that have one, unless the text has a `${` without another `$` in front of it
-(`"a" "b"` => `"a\" \"b"`). This needs a quote at the end too; white space may follow it.
+text*: in a text that is in quotes, with or without white space around it, the quotes inside get a backslash, also those that have one
+(`"a" "b"` => `"a\" \"b"`). Not if it has a `${` without another `$` in front of it (at its very start that does not count), and not if
+there is a line end between the two outer quotes (also a carriage return, U+2028, U+2029).
 
 The declaration file says that an unquoted text with a line feed becomes a heredoc; it does not.

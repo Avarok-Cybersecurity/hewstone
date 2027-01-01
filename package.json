@@ -1,7 +1,7 @@
 {
   "name": "@avarok/hewstone",
   "version": "0.1.0",
-  "description": "Terraform and HCL2 files to JSON: parse and convertFiles of @cdktf/hcl2json, in Rust and WebAssembly, without dependencies",
+  "description": "Terraform and HCL2 files to JSON, and syntax trees of expressions: the functions of @cdktf/hcl2json in Rust and WebAssembly, without dependencies",
   "keywords": ["hcl", "hcl2", "hcl2json", "terraform", "opentofu", "terragrunt", "cdktf", "json", "parser", "infrastructure-as-code", "webassembly", "wasm", "rust", "nodejs", "zero-dependencies"],
   "homepage": "https://hewstone.avarok.net",
   "bugs": { "url": "https://github.com/Avarok-Cybersecurity/hewstone/issues" },

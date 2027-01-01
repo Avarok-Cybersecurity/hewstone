@@ -16,7 +16,7 @@ Inputs were written by hand in groups (structure, expressions, templates, heredo
 replaces one token in 30 snippets (4,597 inputs, a spread sample of them is in `cases/errors-mutations.json`). Which messages stay visible after an earlier error was
 measured by putting a failing line before and after each input. The terms "guarded", "always", "flag R" and "piece" are this specification's own.
 
-Spec 07 was written by the implementer, before the code it describes. Its cases are `cases/functions.json`, recorded by `compat/record.mjs`.
+Small additions to 02, 03, 04b and 06 and all of spec 07 were written by the implementer, before the code it describes. Its cases are `compat/functions/cases.json`, recorded by `compat/functions/record.mjs`.
 
 ## Not opened
 

@@ -32,6 +32,9 @@ npm run build
 npm test
 ```
 
+For a change in how HCL is read, also `node compat/mutate.mjs 200000`, `node compat/short.mjs` and
+`node compat/functions/compare.mjs <corpus>`.
+
 `docs/design/04-proof.md` lists the other checks. If you claim a speed-up, include the JSON lines of
 `bench/run.mjs` from before and after, run on the same idle machine.
 
