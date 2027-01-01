@@ -10,7 +10,9 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const dist = join(root, "dist");
 const run = (command, args) => execFileSync(command, args, { cwd: root, stdio: "inherit" });
 
-run("cargo", ["build", "--locked", "--release", "-p", "hewstone-wasm", "--target", "wasm32-unknown-unknown", "--target-dir", "target"]);
+// With the usual 1 MB, 1000 levels of strings inside each other need more than half of the stack.
+const stack = ["--", "-C", "link-arg=-zstack-size=4194304"];
+run("cargo", ["rustc", "--locked", "--release", "-p", "hewstone-wasm", "--target", "wasm32-unknown-unknown", "--target-dir", "target", ...stack]);
 const wasm = readFileSync(join(root, "target/wasm32-unknown-unknown/release/hewstone_wasm.wasm"));
 const generated = join(root, "js/src/wasm.ts");
 writeFileSync(generated, `// Written by scripts/build.mjs from crates/hewstone-wasm.\nexport const WASM_BASE64 =\n  "${wasm.toString("base64")}";\n`);

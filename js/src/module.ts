@@ -23,6 +23,13 @@ const encoder = new TextEncoder();
 /** Converts one text: the JSON text, or an exception with the message of the original package. */
 export type Convert = (filename: string, contents: string) => string;
 
+/** What stands for a value that is no text. As contents it is an error, as a name it is only shown. */
+function describe(value: unknown): string {
+  if (typeof value === "string") return value;
+  if (value === undefined || value === null) return `<${value}>`;
+  return typeof value === "number" || typeof value === "boolean" ? `<${typeof value}: ${value}>` : `<${typeof value}>`;
+}
+
 function connect(exports: Exports, platform: Platform): Convert {
   /** Writes text at `at` in the input and returns where it ends. Most text is ASCII and fits at once. */
   const write = (text: string, at: number): number => {
@@ -39,8 +46,8 @@ function connect(exports: Exports, platform: Platform): Convert {
     }
   };
   return (filename, contents) => {
-    const name = write(filename, 0);
-    const length = write(contents, name);
+    const name = write(describe(filename), 0);
+    const length = write(describe(contents), name);
     const fine = exports.convert(name, length) === 1;
     const text = platform.decode(new Uint8Array(exports.memory.buffer, exports.output(), exports.output_len()));
     if (!fine) throw new Error(text);
@@ -48,11 +55,22 @@ function connect(exports: Exports, platform: Platform): Convert {
   };
 }
 
-/** Starts the module at the first call; every later call gets the same one. */
+/**
+ * Starts the module at the first call; every later call gets the same one. Should it ever stop in the middle
+ * of its work (no memory left), the next call gets a new one.
+ */
 export function starter(platform: Platform): () => Promise<Convert> {
   let started: Promise<Convert> | undefined;
   return () =>
-    (started ??= Promise.resolve(platform.start(platform.fromBase64(WASM_BASE64))).then((instance) =>
-      connect(instance.exports as unknown as Exports, platform),
-    ));
+    (started ??= Promise.resolve(platform.start(platform.fromBase64(WASM_BASE64))).then((instance) => {
+      const convert = connect(instance.exports as unknown as Exports, platform);
+      return (filename, contents) => {
+        try {
+          return convert(filename, contents);
+        } catch (error) {
+          if (error instanceof WebAssembly.RuntimeError) started = undefined;
+          throw error;
+        }
+      };
+    }));
 }

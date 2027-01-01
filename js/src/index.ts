@@ -1,4 +1,7 @@
 // The entry for Node.js.
+import { readFile, readdir } from "node:fs/promises";
+import { join } from "node:path";
+import { convertFolder } from "./folder";
 import { starter } from "./module";
 
 const start = starter({
@@ -11,6 +14,19 @@ const start = starter({
 export async function parse(filename: string, contents: string): Promise<Record<string, any>> {
   return JSON.parse((await start())(filename, contents)) as Record<string, any>;
 }
-export async function convertFiles(_folder: string): Promise<Record<string, any>> {
-  throw new Error("not yet");
+
+/** Converts all `.tf` and `.tf.json` files of one folder, without the folders in it, to one object. */
+export async function convertFiles(workingDirectory: string): Promise<Record<string, any>> {
+  return convertFolder(
+    {
+      names: () => readdir(workingDirectory),
+      read: (name) =>
+        readFile(join(workingDirectory, name), "utf8").catch((error: NodeJS.ErrnoException) => {
+          if (error.code === "EISDIR") return undefined;
+          throw error;
+        }),
+      empty: () => console.error(`No '.tf' or '.tf.json' files found in ${workingDirectory}`),
+    },
+    parse,
+  );
 }
