@@ -1,0 +1,10 @@
+target/
+site-dist/
+node_modules/
+dist/
+fuzz/corpus/
+fuzz/artifacts/
+fuzz/coverage/
+corpus/
+bench/results/*.tmp
+js/src/wasm.ts

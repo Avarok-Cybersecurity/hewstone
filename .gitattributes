@@ -1,0 +1,4 @@
+* text=auto eol=lf
+*.png binary
+compat/cases/** -text
+*.bin binary
