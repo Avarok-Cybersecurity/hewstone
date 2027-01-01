@@ -28,7 +28,7 @@
   "devDependencies": {
     "@cdktf/hcl2json": "0.21.0",
     "@types/node": "22.19.1",
-    "typescript": "5.8.3"
+    "typescript": "7.1.2"
   },
   "publishConfig": { "access": "public" }
 }
