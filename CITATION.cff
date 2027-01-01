@@ -1,0 +1,23 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it using these metadata."
+type: software
+title: "hewstone"
+abstract: >-
+  Converts HCL, the configuration language of Terraform, to JSON. An npm package with the functions
+  parse and convertFiles of @cdktf/hcl2json, built from a Rust library without dependencies or unsafe
+  code.
+authors:
+  - family-names: "Braun"
+    given-names: "Thomas"
+version: "0.1.0"
+license: "MIT OR Apache-2.0"
+repository-code: "https://github.com/Avarok-Cybersecurity/hewstone"
+url: "https://hewstone.avarok.net"
+keywords:
+  - "hcl"
+  - "terraform"
+  - "opentofu"
+  - "json"
+  - "parser"
+  - "webassembly"
+  - "rust"
