@@ -10,7 +10,7 @@ cargo-fuzz = true
 
 [dependencies]
 libfuzzer-sys = "=0.4.13"
-serde_json = { version = "=1.0.145", features = ["arbitrary_precision"] }
+serde_json = { version = "=1.0.157", features = ["arbitrary_precision"] }
 hewstone = { path = "../crates/hewstone" }
 
 # Not a member of the parent workspace.
