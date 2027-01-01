@@ -8,7 +8,7 @@ export declare function convertFiles(workingDirectory: string): Promise<Record<s
 ```
 
 `parse.length` is 2, `convertFiles.length` is 1. The original also exports `getReferencesInExpression`, `getExpressionAst`, `wrapTerraformExpression` and
-`TFExpressionSyntaxTree`; they are outside this specification.
+`TFExpressionSyntaxTree`; see 07.
 
 ## parse
 
