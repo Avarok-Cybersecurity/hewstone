@@ -15,6 +15,7 @@ mod position;
 mod recovery;
 mod signs;
 mod template;
+mod text;
 mod token;
 
 pub use position::{Positions, Reader};

@@ -1,18 +1,15 @@
 //! Splits any text into tokens, also text that is wrong.
 
 use super::{
-    signs::{sign_length, simple},
+    signs::simple,
     token::{Kind, Token},
 };
-use crate::{
-    convert::{heredoc::marker_line, number},
-    unicode::Unicode,
-};
+use crate::{convert::number, unicode::Unicode};
 use alloc::{vec, vec::Vec};
 
 /// What the text at the current place is part of.
 #[derive(Clone, Copy)]
-enum Mode<'a> {
+pub enum Mode<'a> {
     /// With the number of braces that are open. In a sequence, the one brace more ends it.
     Code {
         braces: usize,
@@ -26,10 +23,10 @@ enum Mode<'a> {
 }
 
 pub struct Lexer<'a> {
-    text: &'a str,
-    unicode: &'a Unicode,
-    at: usize,
-    modes: Vec<Mode<'a>>,
+    pub(super) text: &'a str,
+    pub(super) unicode: &'a Unicode,
+    pub(super) at: usize,
+    pub(super) modes: Vec<Mode<'a>>,
     pub tokens: Vec<Token>,
 }
 
@@ -59,22 +56,22 @@ impl<'a> Lexer<'a> {
         true
     }
 
-    fn rest(&self) -> &'a [u8] {
+    pub(super) fn rest(&self) -> &'a [u8] {
         &self.text.as_bytes()[self.at..]
     }
 
-    fn push(&mut self, kind: Kind, length: usize) {
+    pub(super) fn push(&mut self, kind: Kind, length: usize) {
         let from = self.at;
         self.at += length;
         self.tokens.push(Token { kind, from, to: self.at });
     }
 
-    fn open(&mut self, kind: Kind, length: usize, mode: Mode<'a>) {
+    pub(super) fn open(&mut self, kind: Kind, length: usize, mode: Mode<'a>) {
         self.push(kind, length);
         self.modes.push(mode);
     }
 
-    fn character(&self) -> usize {
+    pub(super) fn character(&self) -> usize {
         self.text[self.at..].chars().next().map_or(1, char::len_utf8)
     }
 
@@ -169,92 +166,5 @@ impl<'a> Lexer<'a> {
             _ => return None,
         };
         (length > 0).then_some((from + length + line_end - self.at, marker))
-    }
-
-    /// `${` or `%{` where the text of a string or heredoc goes on.
-    fn sequence(&mut self) -> bool {
-        let rest = self.rest();
-        let kind = match rest {
-            [b'$', b'{', ..] => Kind::Interpolation,
-            [b'%', b'{', ..] => Kind::Directive,
-            _ => return false,
-        };
-        let length = if rest.get(2) == Some(&b'~') { 3 } else { 2 };
-        if let Some(Mode::Heredoc { line_start, .. }) = self.modes.last_mut() {
-            *line_start = false;
-        }
-        self.open(kind, length, Mode::Code { braces: 0, sequence: true });
-        true
-    }
-
-    fn quoted(&mut self) {
-        let rest = self.rest();
-        match rest {
-            [b'"', ..] => {
-                self.modes.pop();
-                return self.push(Kind::CloseQuote, 1);
-            }
-            [b'\n' | b'\r', ..] => {
-                let length = rest.iter().take_while(|byte| matches!(byte, b'\n' | b'\r')).count();
-                return self.push(Kind::QuotedNewline, length);
-            }
-            _ if self.sequence() => return,
-            _ => {}
-        }
-        let mut length = sign_length(rest);
-        while length == 0 || !matches!(rest[0], b'$' | b'%') {
-            match rest[length..] {
-                [] | [b'"' | b'\n' | b'\r', ..] => break,
-                // At the end of the text a `$` or `%` cannot be read either.
-                [b'\\', b'\n' | b'\r', ..] | [b'\\' | b'$' | b'%'] => {
-                    if length > 0 {
-                        self.push(Kind::Quoted, length);
-                    }
-                    return self.push(Kind::Unknown, 1);
-                }
-                [b'$' | b'%', ..] => break,
-                [b'\\', ..] => length += 2,
-                _ => length += 1,
-            }
-        }
-        self.push(Kind::Quoted, length);
-    }
-
-    fn heredoc(&mut self, marker: &'a str, line_start: bool) {
-        let rest = self.rest();
-        if line_start {
-            if let Some(length) = marker_line(&self.text[self.at..], marker) {
-                self.modes.pop();
-                return self.push(Kind::CloseHeredoc, length);
-            }
-        }
-        if self.sequence() {
-            return;
-        }
-        let mut length = sign_length(rest);
-        let ended = loop {
-            match rest[length..] {
-                _ if length > 0 && matches!(rest[0], b'$' | b'%') => break false,
-                [] => break false,
-                [b'\n', ..] => {
-                    length += 1;
-                    break true;
-                }
-                [b'\r', b'\n', ..] => length += 1,
-                // The rest of the text cannot be read.
-                [b'\r', ..] | [b'$' | b'%'] => {
-                    if length > 0 {
-                        self.push(Kind::Plain, length);
-                    }
-                    return self.push(Kind::Unknown, self.text.len() - self.at);
-                }
-                [b'$' | b'%', ..] => break false,
-                _ => length += 1,
-            }
-        };
-        self.push(Kind::Plain, length);
-        if let Some(Mode::Heredoc { line_start, .. }) = self.modes.last_mut() {
-            *line_start = ended;
-        }
     }
 }

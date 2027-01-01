@@ -33,5 +33,5 @@ got=$(node --conditions=browser use.mjs); [ "$got" = "$expected" ] || { echo "::
 
 printf 'import { parse, convertFiles } from "@avarok/hewstone";\nexport const a: Promise<Record<string, unknown>> = parse("a.tf", "");\nexport const b = convertFiles(".");\n' > use.mts
 cp use.mts use.cts
-"$root/node_modules/.bin/tsc" --noEmit --strict --module NodeNext --moduleResolution NodeNext --target ES2022 --skipLibCheck false --types '' use.mts use.cts
+"$root/node_modules/.bin/tsc" --noEmit --strict --module NodeNext --moduleResolution NodeNext --target ES2022 --skipLibCheck false use.mts use.cts
 echo "package: 1 installed, $(wc -c < "$work/$tarball" | tr -d ' ') bytes packed, loads as CommonJS, ES module and in browsers"

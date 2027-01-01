@@ -1,0 +1,43 @@
+# hewstone
+
+> hewstone converts Terraform and other HCL2 files to JSON in Node.js and browsers. The npm package @avarok/hewstone has
+> the functions parse and convertFiles of @cdktf/hcl2json 0.21.0, whose repository was archived on 10 December 2025, with
+> the same names, types, JSON and error messages. It is an independent, clean-room implementation in Rust, compiled to
+> WebAssembly, without dependencies. It evaluates nothing and cannot write HCL.
+
+Package: @avarok/hewstone; npm https://www.npmjs.com/package/@avarok/hewstone
+Version: 0.1.0
+Dependencies: 0 npm packages, 0 compiled-in crates (@cdktf/hcl2json 0.21.0: 4 npm packages, 7 Go modules); docs/DEPENDENCIES.md
+License: MIT OR Apache-2.0 (@cdktf/hcl2json: MPL-2.0)
+Repository: https://github.com/Avarok-Cybersecurity/hewstone
+Website: https://hewstone.avarok.net
+Published by: Avarok Cybersecurity (https://github.com/Avarok-Cybersecurity)
+Runtime: Node.js 20 or newer (CommonJS, ES modules, types); browsers and workers (parse only)
+
+## Install
+
+    npm install --save-exact @avarok/hewstone@0.1.0
+
+## Use
+
+    import { parse, convertFiles } from "@avarok/hewstone";
+    await parse("main.tf", 'variable "a" {\n  default = var.b\n}\n');
+    // { variable: { a: [ { default: "${var.b}" } ] } }
+    await convertFiles("./folder");   // its .tf and .tf.json files as one object; not the folders in it
+
+Blocks are arrays under their labels; expressions are "${...}" texts. Errors reject with the messages of @cdktf/hcl2json.
+
+## Migrating from @cdktf/hcl2json
+
+Replace the package name in package.json and in the import. Not there: getReferencesInExpression, getExpressionAst,
+wrapTerraformExpression. Users of CDK Terrain or of these functions should use @cdktn/hcl2json, the maintained fork.
+
+## Limits
+
+300 levels of nesting; 4096 digits for a number inside a text or a key. Differences: docs/COMPAT.md
+
+## Docs
+
+- https://hewstone.avarok.net/docs/compat/
+- https://hewstone.avarok.net/docs/design/
+- https://hewstone.avarok.net/docs/should-you-replace-hcl2json/
