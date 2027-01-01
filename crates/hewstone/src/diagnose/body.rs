@@ -39,6 +39,7 @@ impl<'a> Parser<'a> {
                     } else {
                         self.first_error(token.span(), REQUIRED, REQUIRED_HERE)
                     };
+                    self.take();
                     return self.skip_past(close).kind == close;
                 }
             }
@@ -167,11 +168,12 @@ impl<'a> Parser<'a> {
 
     /// The only attribute of a block on one line.
     fn single(&mut self, open: Token, name: Token) -> Flow {
+        let before = self.found.len();
         // Before the value is complete, the rest of the line is skipped first, even with the closing brace.
         if name.kind != Kind::Name {
-            let flow = self.error(name.span(), REQUIRED, REQUIRED_HERE);
-            self.skip_line();
-            return flow;
+            let _ = self.error(name.span(), REQUIRED, REQUIRED_HERE);
+            self.take();
+            return self.end_of_wrong_single(open, before);
         }
         self.take();
         let next = self.peek();
@@ -179,29 +181,34 @@ impl<'a> Parser<'a> {
             Kind::Equals => self.take(),
             Kind::OpenBrace | Kind::OpenQuote | Kind::Name => {
                 let text = self.text_of(name);
-                let flow = self.error((name.from, next.to), "Argument definition required", format!("A single-line block definition can contain only a single argument. If you meant to define argument \"{text}\", use an equals sign to assign it a value. To define a nested block, place it on a line of its own within its parent block."));
-                self.skip_line();
-                return flow;
+                let _ = self.error((name.from, next.to), "Argument definition required", format!("A single-line block definition can contain only a single argument. If you meant to define argument \"{text}\", use an equals sign to assign it a value. To define a nested block, place it on a line of its own within its parent block."));
+                return self.end_of_wrong_single(open, before);
             }
             _ => {
-                let flow = self.error(name.span(), REQUIRED, USE_EQUALS);
-                self.skip_line();
-                return flow;
+                let _ = self.error(name.span(), REQUIRED, USE_EQUALS);
+                return self.end_of_wrong_single(open, before);
             }
         };
-        let before = self.found.len();
         if self.expression() == Flow::Leave {
-            self.skip_line();
-            return Flow::Leave;
+            return self.end_of_wrong_single(open, before);
         }
+        self.end_of_single(open, before)
+    }
+
+    fn end_of_wrong_single(&mut self, open: Token, before: usize) -> Flow {
+        self.skip_line();
+        self.end_of_single(open, before)
+    }
+
+    fn end_of_single(&mut self, open: Token, before: usize) -> Flow {
         let inside = self.found.split_off(before);
-        let flow = self.end_of_single(open);
+        let flow = self.close_single(open);
         // What is wrong with the value comes after what is wrong with the block.
         self.found.extend(inside);
         flow
     }
 
-    fn end_of_single(&mut self, open: Token) -> Flow {
+    fn close_single(&mut self, open: Token) -> Flow {
         let next = self.peek();
         match next.kind {
             Kind::CloseBrace => {

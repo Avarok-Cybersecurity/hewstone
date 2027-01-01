@@ -159,7 +159,7 @@ impl Parser<'_> {
     /// Reads an expression and says where it is.
     fn spanned(&mut self) -> Option<Span> {
         let from = self.peek().from;
-        (self.expression() == Flow::Go).then(|| (from, self.end()))
+        (self.expression() == Flow::Go).then(|| (from, self.value_end))
     }
 
     fn for_error(&mut self, detail: &'static str, close: Kind) -> Flow {
@@ -187,6 +187,7 @@ impl Parser<'_> {
     fn call_error(&mut self, summary: &'static str, detail: &'static str) -> Flow {
         let next = self.peek();
         let flow = self.error(next.span(), summary, detail);
+        self.take();
         while !matches!(self.take().kind, Kind::OpenParenthesis | Kind::End) {}
         self.skip_past(Kind::CloseParenthesis);
         flow

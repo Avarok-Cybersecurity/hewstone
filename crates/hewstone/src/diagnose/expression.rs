@@ -10,7 +10,18 @@ use alloc::format;
 const INDEX: &str = "Invalid legacy index syntax";
 
 impl Parser<'_> {
+    /// After a serious error, every other message ends the expression too.
+    fn leave_if_new(&self, before: usize, flow: Flow) -> Flow {
+        if self.recovering && self.found.len() > before { Flow::Leave } else { flow }
+    }
+
     pub(super) fn expression(&mut self) -> Flow {
+        let before = self.found.len();
+        let flow = self.condition();
+        self.leave_if_new(before, flow)
+    }
+
+    fn condition(&mut self) -> Flow {
         self.deeper(|parser| {
             if parser.operations() == Flow::Leave {
                 return Flow::Leave;
@@ -24,7 +35,7 @@ impl Parser<'_> {
             if parser.accept(Kind::Colon).is_none() {
                 let next = parser.peek();
                 parser.note(Diagnostic::new(next.span(), "Missing false expression in conditional", "The conditional operator (...?...:...) requires a false expression, delimited by a colon."));
-                return if parser.recovering { Flow::Leave } else { Flow::Go };
+                return Flow::Go;
             }
             parser.expression()
         })
@@ -47,6 +58,7 @@ impl Parser<'_> {
 
     /// A value with everything that follows it: members, elements, all members.
     fn term(&mut self) -> Flow {
+        let before = self.found.len();
         let mut flow = self.value();
         // The `*` of a `.*` that is not ended by a bracket yet.
         let mut star: Option<Token> = None;
@@ -62,7 +74,7 @@ impl Parser<'_> {
                     star = None;
                     self.element()
                 }
-                _ => return flow,
+                _ => return self.leave_if_new(before, flow),
             };
             if next == Flow::Leave {
                 flow = next;
@@ -114,6 +126,7 @@ impl Parser<'_> {
                 return Flow::Go;
             }
             if parser.recovering {
+                parser.take();
                 return Flow::Go;
             }
             let place = parser.skip_past(Kind::CloseBracket).span();
@@ -161,7 +174,7 @@ impl Parser<'_> {
                     if parser.accept(Kind::CloseParenthesis).is_some() {
                         return Flow::Go;
                     }
-                    let next = parser.peek();
+                    let next = parser.take();
                     parser.error(next.span(), "Unbalanced parentheses", "Expected a closing parenthesis to terminate the expression.")
                 })
             }
@@ -173,6 +186,14 @@ impl Parser<'_> {
                 self.take();
                 self.with_lines(true, |parser| parser.object(token))
             }
+            _ => self.no_value(token),
+        }
+    }
+
+    fn no_value(&mut self, token: Token) -> Flow {
+        // A message about this expression includes what stands in its place.
+        self.value_end = token.to;
+        match token.kind {
             Kind::End => self.first_error(token.span(), "Missing expression", "Expected the start of an expression, but found the end of the file."),
             _ => self.first_error(token.span(), "Invalid expression", "Expected the start of an expression, but found an invalid expression token."),
         }

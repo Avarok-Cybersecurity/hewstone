@@ -9,6 +9,7 @@ use alloc::format;
 
 const ESCAPE: &str = "Invalid escape sequence";
 const EXTRA: &str = "Expected a closing brace to end the interpolation expression, but found extra characters.\n\nThis can happen when you include interpolation syntax for another language, such as shell scripting, but forget to escape the interpolation start token. If this is an embedded sequence for another language, escape it by starting with \"$${\" instead of just \"${\".";
+const EXTRA_COLON: &str = "Template interpolation doesn't expect a colon at this location. Did you intend this to be a literal sequence to be processed as part of another language? If so, you can escape it by starting with \"$${\" instead of just \"${\".";
 
 impl Parser<'_> {
     /// A template after its opening token, with the closing one.
@@ -25,7 +26,7 @@ impl Parser<'_> {
                     self.escapes(token);
                     Flow::Go
                 }
-                Kind::Interpolation => self.interpolation(self.tokens[first]),
+                Kind::Interpolation => self.interpolation(self.tokens[first], open),
                 Kind::Directive => self.directive(token, &mut markers),
                 Kind::CloseQuote | Kind::CloseHeredoc => break token,
                 _ => {
@@ -46,7 +47,7 @@ impl Parser<'_> {
     }
 
     /// An interpolation after its `${`. `first` is the first token of the template.
-    fn interpolation(&mut self, first: Token) -> Flow {
+    fn interpolation(&mut self, first: Token, template: Kind) -> Flow {
         let mut flow = self.with_lines(true, Self::expression);
         if flow == Flow::Go {
             let next = self.with_lines(true, Self::peek);
@@ -56,12 +57,13 @@ impl Parser<'_> {
                     return Flow::Go;
                 }
                 // The quote that was meant to end the string.
-                Kind::OpenQuote => "the quoted template",
+                Kind::OpenQuote if template == Kind::OpenQuote => "the quoted template",
                 Kind::End => "the file",
                 _ => "",
             };
             flow = if where_to.is_empty() {
-                self.first_error(next.span(), "Extra characters after interpolation expression", EXTRA)
+                let detail = if next.kind == Kind::Colon { EXTRA_COLON } else { EXTRA };
+                self.first_error(next.span(), "Extra characters after interpolation expression", detail)
             } else {
                 self.first_error(first.span(), "Unclosed template interpolation sequence", format!("There is no closing brace for this interpolation sequence before the end of {where_to}. This might be caused by incorrect nesting inside the given expression."))
             };
@@ -97,7 +99,7 @@ impl Parser<'_> {
                 Kind::Quoted => self.escapes(token),
                 Kind::Interpolation | Kind::Directive => {
                     let sign = &self.text[token.from..=token.from];
-                    let _ = self.error((token.from, token.from + 2), "Invalid string literal", format!("Template sequences are not allowed in this string. To include a literal \"{sign}\", double it (as \"{sign}{sign}\") to escape it."));
+                    let _ = self.error(token.span(), "Invalid string literal", format!("Template sequences are not allowed in this string. To include a literal \"{sign}\", double it (as \"{sign}{sign}\") to escape it."));
                     self.skip_past(Kind::EndSequence);
                 }
                 Kind::End => {

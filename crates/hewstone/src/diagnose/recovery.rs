@@ -4,6 +4,7 @@ use super::{
     token::{Kind, Token},
     Parser,
 };
+use alloc::vec::Vec;
 
 impl Parser<'_> {
     /// Takes everything up to and with the token that closes this construct. Only tokens of the same pair are
@@ -23,13 +24,18 @@ impl Parser<'_> {
     }
 
     /// Takes everything up to and with the next line end that is not inside brackets.
+    /// Here a closing bracket also ends what is open inside its pair, and everything if it has no pair.
     pub(super) fn skip_line(&mut self) {
+        let mut open = Vec::new();
         loop {
             match self.take().kind {
-                Kind::Newline | Kind::End => return,
+                Kind::End => return,
+                Kind::Newline if open.is_empty() => return,
                 kind => {
-                    if let Some(close) = kind.closer() {
-                        self.skip_past(close);
+                    if let Some(closer) = kind.closer() {
+                        open.push(closer);
+                    } else if kind.is_closer() {
+                        while open.pop().is_some_and(|expected| expected != kind) {}
                     }
                 }
             }

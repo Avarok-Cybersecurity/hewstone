@@ -171,29 +171,25 @@ impl<'a> Lexer<'a> {
                 self.modes.pop();
                 return self.push(Kind::CloseQuote, 1);
             }
-            [b'\r', next, ..] if *next != b'\n' => return self.push(Kind::QuotedNewline, 1),
-            [b'\r'] => return self.push(Kind::QuotedNewline, 1),
             [b'\n' | b'\r', ..] => {
-                let mut length = 0;
-                while let Some(end) = line_end(&rest[length..]) {
-                    length += end;
-                }
+                let length = rest.iter().take_while(|byte| matches!(byte, b'\n' | b'\r')).count();
                 return self.push(Kind::QuotedNewline, length);
             }
             _ if self.sequence() => return,
             _ => {}
         }
-        let mut length = 0;
-        loop {
+        let mut length = sign_length(rest);
+        while length == 0 || !matches!(rest[0], b'$' | b'%') {
             match rest[length..] {
-                [] | [b'"' | b'\n' | b'\r', ..] | [b'$' | b'%', b'{', ..] => break,
-                [b'$', b'$', b'{', ..] | [b'%', b'%', b'{', ..] => length += 3,
-                [b'\\', b'\n' | b'\r', ..] | [b'\\'] => {
+                [] | [b'"' | b'\n' | b'\r', ..] => break,
+                // At the end of the text a `$` or `%` cannot be read either.
+                [b'\\', b'\n' | b'\r', ..] | [b'\\' | b'$' | b'%'] => {
                     if length > 0 {
                         self.push(Kind::Quoted, length);
                     }
                     return self.push(Kind::Unknown, 1);
                 }
+                [b'$' | b'%', ..] => break,
                 [b'\\', ..] => length += 2,
                 _ => length += 1,
             }
@@ -207,31 +203,31 @@ impl<'a> Lexer<'a> {
             let text = &self.text[self.at..];
             let line = text.find('\n').map(|end| text[..end].trim_end());
             if let Some(line) = line.filter(|line| line.trim_start() == marker) {
-                self.at += line.len() - marker.len();
                 self.modes.pop();
-                return self.push(Kind::CloseHeredoc, marker.len());
+                return self.push(Kind::CloseHeredoc, line.len());
             }
         }
         if self.sequence() {
             return;
         }
-        let mut length = 0;
+        let mut length = sign_length(rest);
         let ended = loop {
             match rest[length..] {
-                [] | [b'$' | b'%', b'{', ..] => break false,
+                _ if length > 0 && matches!(rest[0], b'$' | b'%') => break false,
+                [] => break false,
                 [b'\n', ..] => {
                     length += 1;
                     break true;
                 }
-                [b'$', b'$', b'{', ..] | [b'%', b'%', b'{', ..] => length += 3,
                 [b'\r', b'\n', ..] => length += 1,
                 // The rest of the text cannot be read.
-                [b'\r', ..] => {
+                [b'\r', ..] | [b'$' | b'%'] => {
                     if length > 0 {
                         self.push(Kind::Plain, length);
                     }
                     return self.push(Kind::Unknown, self.text.len() - self.at);
                 }
+                [b'$' | b'%', ..] => break false,
                 _ => length += 1,
             }
         };
@@ -242,11 +238,13 @@ impl<'a> Lexer<'a> {
     }
 }
 
-fn line_end(text: &[u8]) -> Option<usize> {
+/// The length of a `$` or `%` at the start of a text that is only itself, or of `$${`. Each is a token.
+/// At the very end of the text it is none.
+fn sign_length(text: &[u8]) -> usize {
     match text {
-        [b'\n', ..] => Some(1),
-        [b'\r', b'\n', ..] => Some(2),
-        _ => None,
+        [b'$', b'$', b'{', ..] | [b'%', b'%', b'{', ..] => 3,
+        [b'$' | b'%', _, ..] => 1,
+        _ => 0,
     }
 }
 

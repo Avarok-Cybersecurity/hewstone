@@ -65,6 +65,18 @@ impl Kind {
             _ => return None,
         })
     }
+
+    pub fn is_closer(self) -> bool {
+        matches!(
+            self,
+            Self::CloseBrace
+                | Self::CloseBracket
+                | Self::CloseParenthesis
+                | Self::CloseQuote
+                | Self::CloseHeredoc
+                | Self::EndSequence
+        )
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

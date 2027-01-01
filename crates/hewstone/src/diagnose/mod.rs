@@ -61,6 +61,8 @@ struct Parser<'a> {
     /// A serious error was found; most messages are no longer shown.
     recovering: bool,
     depth: usize,
+    /// Where the expression ends that was read last.
+    value_end: usize,
     /// Where the nesting became too deep.
     deep: Option<usize>,
     found: Vec<Diagnostic>,
@@ -85,6 +87,7 @@ pub fn diagnose(text: &str) -> Diagnosis {
         free: false,
         recovering: false,
         depth: 0,
+        value_end: 0,
         deep: None,
         found,
     };
@@ -106,6 +109,7 @@ impl<'a> Parser<'a> {
         let token = self.peek();
         if token.kind != Kind::End {
             self.at += 1;
+            self.value_end = token.to;
         }
         token
     }
@@ -127,11 +131,6 @@ impl<'a> Parser<'a> {
             self.take();
         }
         found
-    }
-
-    /// Where the last token that was taken ends.
-    fn end(&self) -> usize {
-        self.at.checked_sub(1).map_or(0, |last| self.tokens[last].to)
     }
 
     /// Reads something in which line ends do, or do not, count as white space.
