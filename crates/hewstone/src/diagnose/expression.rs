@@ -24,7 +24,7 @@ impl Parser<'_> {
             if parser.accept(Kind::Colon).is_none() {
                 let next = parser.peek();
                 parser.note(Diagnostic::new(next.span(), "Missing false expression in conditional", "The conditional operator (...?...:...) requires a false expression, delimited by a colon."));
-                return Flow::Go;
+                return if parser.recovering { Flow::Leave } else { Flow::Go };
             }
             parser.expression()
         })

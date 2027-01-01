@@ -93,9 +93,7 @@ impl<'a> Lexer<'a> {
             },
             [b'{', ..] => return self.brace(true, 1),
             [b'}', ..] => return self.brace(false, 1),
-            [b'~', b'}', ..] if matches!(self.modes.last(), Some(Mode::Code { braces: 0, sequence: true })) => {
-                return self.brace(false, 2);
-            }
+            [b'~', b'}', ..] => return self.brace(false, 2),
             _ => match self.name_length() {
                 0 => simple(rest).unwrap_or((Kind::Unknown, self.character())),
                 length => (Kind::Name, length),
@@ -116,6 +114,9 @@ impl<'a> Lexer<'a> {
         }
         if ends {
             self.modes.pop();
+        }
+        // `~}` is no brace, wherever it stands.
+        if ends || length == 2 {
             self.push(Kind::EndSequence, length);
         } else {
             self.push(if open { Kind::OpenBrace } else { Kind::CloseBrace }, length);

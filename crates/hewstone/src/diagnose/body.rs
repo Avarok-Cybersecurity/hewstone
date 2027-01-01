@@ -189,10 +189,19 @@ impl<'a> Parser<'a> {
                 return flow;
             }
         };
+        let before = self.found.len();
         if self.expression() == Flow::Leave {
             self.skip_line();
             return Flow::Leave;
         }
+        let inside = self.found.split_off(before);
+        let flow = self.end_of_single(open);
+        // What is wrong with the value comes after what is wrong with the block.
+        self.found.extend(inside);
+        flow
+    }
+
+    fn end_of_single(&mut self, open: Token) -> Flow {
         let next = self.peek();
         match next.kind {
             Kind::CloseBrace => {
