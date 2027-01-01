@@ -1,0 +1,19 @@
+{
+  "input": null,
+  "ours": "hewstone",
+  "theirs": "cdktf",
+  "headline": "modules",
+  "labels": {
+    "hewstone": "@avarok/hewstone",
+    "cdktf": "@cdktf/hcl2json",
+    "cdktn": "@cdktn/hcl2json",
+    "arkwarden": "@arkwarden/hcl-parser",
+    "hcl2-parser": "hcl2-parser"
+  },
+  "groups": {
+    "modules": "three AWS modules",
+    "projects": "the main.tf of every project",
+    "largest": "the largest file",
+    "one file": "one file of middle size"
+  }
+}
