@@ -71,7 +71,7 @@ for (let index = 0; index < count; index++) {
     named[name] = (named[name] ?? 0) + 1;
     continue;
   }
-  if (totals.differences++ < 20) console.log(`${JSON.stringify(text)}\n  theirs ${a}\n  ours   ${b}`);
+  if (totals.differences++ < 40) console.log([text, a, b].map((value) => JSON.stringify(value)).join("\n  "));
 }
 console.log(JSON.stringify({ ...totals, named }));
 if (totals.differences > 0) process.exitCode = 1;

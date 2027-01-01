@@ -83,7 +83,9 @@ impl Converter<'_> {
         let mut attribute: Option<Key> = None;
         for item in items {
             let path = self.path_of(item);
-            if item.block && attribute.is_some_and(|name| self.key_text(name) == self.key_text(path[0])) {
+            if item.block
+                && attribute.is_some_and(|name| self.key_text(name) == self.key_text(path[0]))
+            {
                 continue;
             }
             let shared = before.map_or(0, |before| self.shared(before, item));

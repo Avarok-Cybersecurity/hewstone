@@ -33,7 +33,11 @@ impl Parser<'_> {
             let flow = if next.kind == Kind::End {
                 self.first_error(open.span(), "Unterminated tuple constructor expression", "There is no corresponding closing bracket before the end of the file. This may be caused by incorrect bracket nesting elsewhere in this file.")
             } else {
-                self.first_error(next.span(), "Missing item separator", "Expected a comma to mark the beginning of the next item.")
+                self.first_error(
+                    next.span(),
+                    "Missing item separator",
+                    "Expected a comma to mark the beginning of the next item.",
+                )
             };
             self.skip_past(Kind::CloseBracket);
             return flow;
@@ -80,7 +84,11 @@ impl Parser<'_> {
                 Kind::CloseBrace => {}
                 Kind::End => return self.unterminated_object(open),
                 _ => {
-                    let flow = self.first_error(next.span(), "Missing attribute separator", "Expected a newline or comma to mark the beginning of the next attribute.");
+                    let flow = self.first_error(
+                        next.span(),
+                        "Missing attribute separator",
+                        "Expected a newline or comma to mark the beginning of the next attribute.",
+                    );
                     self.skip_past(Kind::CloseBrace);
                     return flow;
                 }
@@ -118,13 +126,19 @@ impl Parser<'_> {
             }
         }
         if !self.word("in") {
-            return self.for_error("For expression requires the 'in' keyword after its name declarations.", close);
+            return self.for_error(
+                "For expression requires the 'in' keyword after its name declarations.",
+                close,
+            );
         }
         if self.expression() == Flow::Leave {
             return Flow::Leave;
         }
         if self.accept(Kind::Colon).is_none() {
-            return self.for_error("For expression requires a colon after the collection expression.", close);
+            return self.for_error(
+                "For expression requires a colon after the collection expression.",
+                close,
+            );
         }
         let Some(first) = self.spanned() else { return Flow::Leave };
         let mut value = None;
@@ -144,13 +158,25 @@ impl Parser<'_> {
         match (object, value, group) {
             (false, value, group) => {
                 if value.is_some() {
-                    self.note(Diagnostic::new(first, FOR, "Key expression is not valid when building a tuple."));
+                    self.note(Diagnostic::new(
+                        first,
+                        FOR,
+                        "Key expression is not valid when building a tuple.",
+                    ));
                 }
                 if let Some(group) = group {
-                    self.note(Diagnostic::new(group.span(), FOR, "Grouping ellipsis (...) cannot be used when building a tuple."));
+                    self.note(Diagnostic::new(
+                        group.span(),
+                        FOR,
+                        "Grouping ellipsis (...) cannot be used when building a tuple.",
+                    ));
                 }
             }
-            (true, None, _) => self.note(Diagnostic::new(first, FOR, "Key expression is required when building an object.")),
+            (true, None, _) => self.note(Diagnostic::new(
+                first,
+                FOR,
+                "Key expression is required when building an object.",
+            )),
             (true, Some(_), _) => {}
         }
         flow
@@ -217,7 +243,10 @@ impl Parser<'_> {
                     self.first_error(next.span(), "Missing closing parenthesis", "An expanded function argument (with ...) must be immediately followed by closing parentheses.")
                 }
                 Kind::End => self.error(name, "Unterminated function call", "There is no closing parenthesis for this function call before the end of the file. This may be caused by incorrect parenthesis nesting elsewhere in this file."),
-                _ => self.error(next.span(), "Missing argument separator", "A comma is required to separate each function argument from the next."),
+                _ => {
+                    self.take();
+                    self.error(next.span(), "Missing argument separator", "A comma is required to separate each function argument from the next.")
+                }
             };
             self.skip_past(Kind::CloseParenthesis);
             return flow;

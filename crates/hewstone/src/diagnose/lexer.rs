@@ -1,16 +1,25 @@
 //! Splits any text into tokens, also text that is wrong.
 
 use super::token::{Kind, Token};
-use crate::{convert::number, unicode::Unicode};
+use crate::{
+    convert::{heredoc::marker_line, number},
+    unicode::Unicode,
+};
 use alloc::{vec, vec::Vec};
 
 /// What the text at the current place is part of.
 #[derive(Clone, Copy)]
 enum Mode<'a> {
     /// With the number of braces that are open. In a sequence, the one brace more ends it.
-    Code { braces: usize, sequence: bool },
+    Code {
+        braces: usize,
+        sequence: bool,
+    },
     Quoted,
-    Heredoc { marker: &'a str, line_start: bool },
+    Heredoc {
+        marker: &'a str,
+        line_start: bool,
+    },
 }
 
 pub struct Lexer<'a> {
@@ -24,7 +33,13 @@ pub struct Lexer<'a> {
 impl<'a> Lexer<'a> {
     pub fn new(text: &'a str, unicode: &'a Unicode) -> Self {
         let at = if text.starts_with('\u{feff}') { 3 } else { 0 };
-        Self { text, unicode, at, modes: vec![Mode::Code { braces: 0, sequence: false }], tokens: Vec::new() }
+        Self {
+            text,
+            unicode,
+            at,
+            modes: vec![Mode::Code { braces: 0, sequence: false }],
+            tokens: Vec::new(),
+        }
     }
 
     /// Adds the next token. False at the end of the text.
@@ -87,7 +102,11 @@ impl<'a> Lexer<'a> {
             [b'"', ..] => return self.open(Kind::OpenQuote, 1, Mode::Quoted),
             [b'<', b'<', ..] => match self.heredoc_start() {
                 Some((length, marker)) => {
-                    return self.open(Kind::OpenHeredoc, length, Mode::Heredoc { marker, line_start: true });
+                    return self.open(
+                        Kind::OpenHeredoc,
+                        length,
+                        Mode::Heredoc { marker, line_start: true },
+                    );
                 }
                 None => (Kind::Operator, 1),
             },
@@ -138,7 +157,8 @@ impl<'a> Lexer<'a> {
     /// The length of `<<NAME` with the line end after it, and the name.
     fn heredoc_start(&self) -> Option<(usize, &'a str)> {
         let from = self.at + if self.rest().get(2) == Some(&b'-') { 3 } else { 2 };
-        let length = Lexer { at: from, tokens: Vec::new(), modes: Vec::new(), ..*self }.name_length();
+        let length =
+            Lexer { at: from, tokens: Vec::new(), modes: Vec::new(), ..*self }.name_length();
         let marker = &self.text[from..from + length];
         let line_end = match self.text.as_bytes()[from + length..] {
             [b'\n', ..] => 1,
@@ -200,11 +220,9 @@ impl<'a> Lexer<'a> {
     fn heredoc(&mut self, marker: &'a str, line_start: bool) {
         let rest = self.rest();
         if line_start {
-            let text = &self.text[self.at..];
-            let line = text.find('\n').map(|end| text[..end].trim_end());
-            if let Some(line) = line.filter(|line| line.trim_start() == marker) {
+            if let Some(length) = marker_line(&self.text[self.at..], marker) {
                 self.modes.pop();
-                return self.push(Kind::CloseHeredoc, line.len());
+                return self.push(Kind::CloseHeredoc, length);
             }
         }
         if self.sequence() {
@@ -254,7 +272,9 @@ fn simple(rest: &[u8]) -> Option<(Kind, usize)> {
         [b'.', b'.', b'.', ..] => (Kind::Ellipsis, 3),
         [b'=', b'>', ..] => (Kind::Arrow, 2),
         [b':', b':', ..] => (Kind::Scope, 2),
-        [b'=' | b'!' | b'<' | b'>', b'=', ..] | [b'&', b'&', ..] | [b'|', b'|', ..] => (Kind::Operator, 2),
+        [b'=' | b'!' | b'<' | b'>', b'=', ..] | [b'&', b'&', ..] | [b'|', b'|', ..] => {
+            (Kind::Operator, 2)
+        }
         [byte, ..] => {
             let kind = match byte {
                 b'=' => Kind::Equals,

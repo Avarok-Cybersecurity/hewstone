@@ -49,7 +49,10 @@ fn file(name: &str) -> String {
 }
 
 fn text(codes: &str) -> String {
-    codes.split_whitespace().filter_map(|code| u32::from_str_radix(code, 16).ok().and_then(char::from_u32)).collect()
+    codes
+        .split_whitespace()
+        .filter_map(|code| u32::from_str_radix(code, 16).ok().and_then(char::from_u32))
+        .collect()
 }
 
 #[test]

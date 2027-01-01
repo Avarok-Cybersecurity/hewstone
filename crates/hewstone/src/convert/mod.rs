@@ -11,12 +11,16 @@ mod assemble;
 mod body;
 mod collection;
 mod expression;
-mod heredoc;
+pub mod heredoc;
 pub mod number;
 pub mod quoted;
 mod template;
 
-use crate::{failure::{Failure, Kind}, unicode::Unicode, MAX_DEPTH};
+use crate::{
+    failure::{Failure, Kind},
+    unicode::Unicode,
+    MAX_DEPTH,
+};
 use alloc::{string::String, vec::Vec};
 use assemble::Item;
 
@@ -109,7 +113,12 @@ impl Converter<'_> {
     }
 
     fn mark(&self) -> Mark {
-        Mark { out: self.out.len(), raw: self.raw.len(), failed: self.failure.is_some(), infinite: self.infinite }
+        Mark {
+            out: self.out.len(),
+            raw: self.raw.len(),
+            failed: self.failure.is_some(),
+            infinite: self.infinite,
+        }
     }
 
     fn cut(&mut self, mark: Mark) {
@@ -145,7 +154,8 @@ impl Converter<'_> {
         loop {
             match self.peek() {
                 b' ' | b'\t' => self.at += 1,
-                b'/' if self.byte(self.at + 1) == b'*' => match self.text[self.at + 2..].find("*/") {
+                b'/' if self.byte(self.at + 1) == b'*' => match self.text[self.at + 2..].find("*/")
+                {
                     Some(length) => self.at += length + 4,
                     // It would be a division.
                     None => return Ok(()),
@@ -163,7 +173,8 @@ impl Converter<'_> {
             (b'\r', b'\n') => self.at += 2,
             (b'#', _) | (b'/', b'/') => {
                 let rest = &self.source[self.at..];
-                self.at += rest.iter().position(|byte| *byte == b'\n').map_or(rest.len(), |end| end + 1);
+                self.at +=
+                    rest.iter().position(|byte| *byte == b'\n').map_or(rest.len(), |end| end + 1);
             }
             _ => return Ok(false),
         }

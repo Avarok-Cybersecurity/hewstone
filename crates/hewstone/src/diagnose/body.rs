@@ -74,7 +74,11 @@ impl<'a> Parser<'a> {
                     let _ = if kind == Kind::Comma {
                         self.first_error(next.span(), "Unexpected comma after argument", "Argument definitions must be separated by newlines, not commas. An argument definition must end with a newline.")
                     } else {
-                        self.first_error(next.span(), "Missing newline after argument", "An argument definition must end with a newline.")
+                        self.first_error(
+                            next.span(),
+                            "Missing newline after argument",
+                            "An argument definition must end with a newline.",
+                        )
                     };
                     Flow::Leave
                 }
@@ -133,7 +137,11 @@ impl<'a> Parser<'a> {
             }
             Kind::End => Flow::Go,
             _ => {
-                let _ = self.first_error(next.span(), "Missing newline after block definition", "A block definition must end with a newline.");
+                let _ = self.first_error(
+                    next.span(),
+                    "Missing newline after block definition",
+                    "A block definition must end with a newline.",
+                );
                 Flow::Leave
             }
         }

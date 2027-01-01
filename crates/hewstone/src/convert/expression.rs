@@ -225,26 +225,31 @@ impl Converter<'_> {
                 b'[' => {
                     members_only = false;
                     self.at += 1;
-                    self.with_lines(true, Self::element)?
+                    self.element()?
                 }
                 _ => return Ok(read),
             };
             self.cut(mark);
-            let form = if fixed && matches!(read.form, Form::Name | Form::Path) { Form::Path } else { Form::Other };
+            let form = if fixed && matches!(read.form, Form::Name | Form::Path) {
+                Form::Path
+            } else {
+                Form::Other
+            };
             read = Read::new(form, read.from, self.at);
         }
     }
 
     /// What is in the brackets after a term, with the closing one. Whether it is a literal.
     fn element(&mut self) -> Step<bool> {
-        self.space()?;
+        // `[*]` stands on one line.
+        self.with_lines(false, Self::space)?;
         if self.peek() == b'*' {
             self.at += 1;
-            self.space()?;
+            self.with_lines(false, Self::space)?;
             self.expect(b']')?;
             return Ok(false);
         }
-        let key = self.expression(Want::Nothing)?;
+        let key = self.with_lines(true, |converter| converter.expression(Want::Nothing))?;
         self.expect(b']')?;
         Ok(matches!(key.form, Form::Number | Form::Word | Form::Plain(_)))
     }
@@ -275,7 +280,11 @@ impl Converter<'_> {
                     _ => {
                         self.at = to;
                         let word = matches!(&self.source[from..to], b"true" | b"false" | b"null");
-                        if word { Form::Word } else { Form::Name }
+                        if word {
+                            Form::Word
+                        } else {
+                            Form::Name
+                        }
                     }
                 }
             }

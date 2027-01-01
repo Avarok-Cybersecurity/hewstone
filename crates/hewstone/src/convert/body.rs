@@ -35,7 +35,8 @@ impl Converter<'_> {
 
     /// Reads items up to a closing brace or the end, and writes them as one object.
     fn body(&mut self) -> Step<()> {
-        let (open, first, path, raw) = (self.out.len(), self.items.len(), self.path.len(), self.raw.len());
+        let (open, first, path, raw) =
+            (self.out.len(), self.items.len(), self.path.len(), self.raw.len());
         let mut failures = Failures::default();
         self.out.push(b'{');
         loop {
@@ -146,7 +147,9 @@ impl Converter<'_> {
         } else {
             let in_source_order = items.clone();
             items.sort_by(|a, b| self.compare(a, b).then(a.block.cmp(&b.block)));
-            for pair in items.windows(2).filter(|pair| self.shared(&pair[0], &pair[1]) == keys(&pair[0])) {
+            for pair in
+                items.windows(2).filter(|pair| self.shared(&pair[0], &pair[1]) == keys(&pair[0]))
+            {
                 match (pair[0].block, pair[1].block) {
                     (false, false) => return Err(Stop::Invalid),
                     (true, true) if keys(&pair[0]) < keys(&pair[1]) => {

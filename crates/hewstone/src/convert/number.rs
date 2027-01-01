@@ -21,7 +21,11 @@ fn parts(literal: &str) -> Parts<'_> {
     Parts {
         whole: whole.trim_start_matches('0'),
         fraction: fraction.trim_end_matches('0'),
-        exponent: exponent.parse().unwrap_or(if exponent.starts_with('-') { i64::MIN } else { i64::MAX }),
+        exponent: exponent.parse().unwrap_or(if exponent.starts_with('-') {
+            i64::MIN
+        } else {
+            i64::MAX
+        }),
     }
 }
 
@@ -69,7 +73,8 @@ pub fn wrong_length(source: &[u8]) -> usize {
     }
 }
 
-/// Whether the number is too large to be accepted at all: about 2 to the power of 2 to the power of 31.
+/// Whether the number is too large or too small to be accepted at all: about 2 to the power of 2 to the power
+/// of 31, and the same below 1.
 pub fn is_out_of_range(literal: &str) -> bool {
     let Parts { whole, fraction, exponent } = parts(literal);
     if exponent == i64::MIN || exponent == i64::MAX {
@@ -83,7 +88,8 @@ pub fn is_out_of_range(literal: &str) -> bool {
     } else {
         digits().count() as i64 * 10 / 3
     };
-    bits > 0 && exponent.saturating_sub(fraction.len() as i64).saturating_add(bits) > i64::from(i32::MAX)
+    let size = exponent.saturating_sub(fraction.len() as i64).saturating_add(bits);
+    bits > 0 && i32::try_from(size).is_err()
 }
 
 /// A number with this many digits before the point counts as infinite.
@@ -124,7 +130,11 @@ impl Converter<'_> {
     fn check_finite(&mut self, from: usize, to: usize) {
         let Parts { whole, fraction, exponent } = parts(&self.text[from..to]);
         let is_zero = whole.is_empty() && fraction.is_empty();
-        let leading = if whole.is_empty() { fraction.bytes().take_while(|digit| *digit == b'0').count() } else { 0 };
+        let leading = if whole.is_empty() {
+            fraction.bytes().take_while(|digit| *digit == b'0').count()
+        } else {
+            0
+        };
         let before = (whole.len() as i64 - leading as i64).saturating_add(exponent);
         if before >= INFINITE && !is_zero {
             self.infinite = true;

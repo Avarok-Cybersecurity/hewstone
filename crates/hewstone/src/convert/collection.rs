@@ -56,7 +56,8 @@ impl Converter<'_> {
             return Ok(Form::Other);
         }
         let value = want == Want::Value;
-        let (open, first, path, raw) = (self.out.len(), self.items.len(), self.path.len(), self.raw.len());
+        let (open, first, path, raw) =
+            (self.out.len(), self.items.len(), self.path.len(), self.raw.len());
         if value {
             self.out.push(b'{');
         }

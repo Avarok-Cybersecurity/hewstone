@@ -60,7 +60,9 @@ impl Normalizer {
             let trailing = index % 28;
             let letters = [LEADING + index / 588, VOWELS + index % 588 / 28, TRAILING + trailing];
             let count = if trailing == 0 { 2 } else { 3 };
-            all.extend(letters[..count].iter().filter_map(|code| Some((char::from_u32(*code)?, 0))));
+            all.extend(
+                letters[..count].iter().filter_map(|code| Some((char::from_u32(*code)?, 0))),
+            );
             return;
         }
         match self.parts.binary_search_by_key(&code, |entry| entry.0) {

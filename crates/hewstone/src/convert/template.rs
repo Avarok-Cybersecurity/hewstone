@@ -33,7 +33,11 @@ impl Converter<'_> {
     /// Reads parts up to the end of the template or a directive that does not open anything.
     pub(super) fn parts(&mut self, template: &mut Template) -> Step<End> {
         loop {
-            let found = if template.marker.is_some() { self.lines(template)? } else { self.piece(template)? };
+            let found = if template.marker.is_some() {
+                self.lines(template)?
+            } else {
+                self.piece(template)?
+            };
             if found {
                 return Ok(End::Template);
             }
@@ -134,7 +138,10 @@ impl Converter<'_> {
         let text = self.text;
         let (comma, second) = second.map_or(("", ""), |(from, to)| (", ", &text[from..to]));
         let collection = &text[collection.from..collection.to];
-        self.push_marker(template, &["for ", &text[first.0..first.1], comma, second, " in ", collection]);
+        self.push_marker(
+            template,
+            &["for ", &text[first.0..first.1], comma, second, " in ", collection],
+        );
         if self.parts(template)? != End::EndFor {
             return Err(Stop::Invalid);
         }

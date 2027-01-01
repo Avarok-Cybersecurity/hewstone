@@ -37,7 +37,11 @@ impl Parser<'_> {
                 return flow;
             }
             let summary = format!("Extra characters in {word} marker");
-            let _ = parser.first_error(next.span(), summary, "Expected a closing brace to end the sequence, but found extra characters.");
+            let _ = parser.first_error(
+                next.span(),
+                summary,
+                "Expected a closing brace to end the sequence, but found extra characters.",
+            );
             Flow::Leave
         });
         // After an error the marker goes up to where reading stopped.
@@ -60,7 +64,8 @@ impl Parser<'_> {
         let text = self.text_of(token);
         let Some(word) = WORDS.into_iter().find(|word| *word == text) else {
             let meant = WORDS.into_iter().find(|word| distance(text, word) < 3);
-            let meant = meant.map_or_else(Default::default, |word| format!(" Did you mean \"{word}\"?"));
+            let meant =
+                meant.map_or_else(Default::default, |word| format!(" Did you mean \"{word}\"?"));
             let detail = format!("\"{text}\" is not a valid template control keyword.{meant}");
             return Err(self.first_error(token.span(), "Invalid template control keyword", detail));
         };
@@ -73,17 +78,29 @@ impl Parser<'_> {
     fn for_directive_names(&mut self) -> Result<(), Flow> {
         let next = self.peek();
         if self.accept(Kind::Name).is_none() {
-            return Err(self.first_error(next.span(), FOR, "For directive requires variable name after 'for'."));
+            return Err(self.first_error(
+                next.span(),
+                FOR,
+                "For directive requires variable name after 'for'.",
+            ));
         }
         if self.accept(Kind::Comma).is_some() {
             let next = self.peek();
             if self.accept(Kind::Name).is_none() {
-                return Err(self.first_error(next.span(), FOR, "For directive requires value variable name after comma."));
+                return Err(self.first_error(
+                    next.span(),
+                    FOR,
+                    "For directive requires value variable name after comma.",
+                ));
             }
         }
         let next = self.peek();
         if !self.word("in") {
-            return Err(self.first_error(next.span(), FOR, "For directive requires 'in' keyword after names."));
+            return Err(self.first_error(
+                next.span(),
+                FOR,
+                "For directive requires 'in' keyword after names.",
+            ));
         }
         Ok(())
     }
@@ -104,7 +121,11 @@ impl Parser<'_> {
                 continue;
             }
             let Some(last) = open.last_mut() else {
-                self.note(Diagnostic::new(span, summary, "The control directives within this template are unbalanced."));
+                self.note(Diagnostic::new(
+                    span,
+                    summary,
+                    "The control directives within this template are unbalanced.",
+                ));
                 continue;
             };
             let started = Some((last.marker.span, "."));
@@ -115,12 +136,18 @@ impl Parser<'_> {
                 }
                 ("else", "if") => "Already in the else clause for the if started at ",
                 ("else", _) => {
-                    self.note(Diagnostic::new(span, summary, "An else clause is not expected for a for directive."));
+                    self.note(Diagnostic::new(
+                        span,
+                        summary,
+                        "An else clause is not expected for a for directive.",
+                    ));
                     open.pop();
                     continue;
                 }
                 ("endfor", "if") => "Expecting an endif directive for the if started at ",
-                ("endif", "for") => "Expecting an endfor directive corresponding to the for directive at ",
+                ("endif", "for") => {
+                    "Expecting an endfor directive corresponding to the for directive at "
+                }
                 _ => {
                     open.pop();
                     continue;

@@ -97,7 +97,5 @@ pub fn first(ranges: &Ranges, text: &str) -> usize {
     let mut characters = text.char_indices();
     let Some((_, first)) = characters.next() else { return 0 };
     let mut state = State::new(class(ranges, first));
-    characters
-        .find(|(_, next)| state.breaks(class(ranges, *next)))
-        .map_or(text.len(), |(at, _)| at)
+    characters.find(|(_, next)| state.breaks(class(ranges, *next))).map_or(text.len(), |(at, _)| at)
 }

@@ -16,6 +16,16 @@ pub struct Part {
     pub text: bool,
 }
 
+/// Whether the first line of a text has only the marker. Its length, without what follows the marker. The line
+/// has to have an end.
+pub fn marker_line(text: &str, marker: &str) -> Option<usize> {
+    let line = &text[..text.find('\n')?];
+    let line = line.strip_suffix('\r').unwrap_or(line);
+    let other = |character: char| character.is_whitespace() && character != '\r';
+    let line = line.trim_end_matches(other);
+    (line.trim_start_matches(other) == marker).then_some(line.len())
+}
+
 impl Converter<'_> {
     /// Reads a heredoc from its `<<` on, up to the end of its marker. The line end after that stays.
     pub(super) fn heredoc(&mut self, want: Want) -> Step<Form> {
@@ -46,13 +56,10 @@ impl Converter<'_> {
         template.last = self.raw.len();
         loop {
             if template.line_start {
-                let rest = &self.text[self.at..];
-                // The line with the marker has an end of its own.
-                let end = rest.find('\n').ok_or(Stop::Invalid)?;
-                let line = rest[..end].trim_end();
-                let marker = line.trim_start();
-                if Some(marker) == template.marker {
-                    self.at += line.len();
+                let length =
+                    template.marker.and_then(|marker| marker_line(&self.text[self.at..], marker));
+                if let Some(length) = length {
+                    self.at += length;
                     return Ok(true);
                 }
             }
@@ -131,7 +138,8 @@ impl Converter<'_> {
         let old = self.raw.split_off(first.from);
         for (part, counted) in parts.iter().zip(counted) {
             let text = &old[part.from - first.from..part.to - first.from];
-            let skipped = if counted { text.chars().take(common).map(char::len_utf8).sum() } else { 0 };
+            let skipped =
+                if counted { text.chars().take(common).map(char::len_utf8).sum() } else { 0 };
             self.raw.push_str(&text[skipped..]);
         }
     }

@@ -12,7 +12,11 @@ const INDEX: &str = "Invalid legacy index syntax";
 impl Parser<'_> {
     /// After a serious error, every other message ends the expression too.
     fn leave_if_new(&self, before: usize, flow: Flow) -> Flow {
-        if self.recovering && self.found.len() > before { Flow::Leave } else { flow }
+        if self.recovering && self.found.len() > before {
+            Flow::Leave
+        } else {
+            flow
+        }
     }
 
     pub(super) fn expression(&mut self) -> Flow {
@@ -85,7 +89,7 @@ impl Parser<'_> {
     fn member(&mut self, star: &mut Option<Token>) -> Flow {
         let next = self.peek();
         let text = self.text_of(next);
-        match (next.kind, &star) {
+        match (next.kind, star.as_ref()) {
             (Kind::Name, _) => {
                 self.take();
             }
@@ -97,15 +101,18 @@ impl Parser<'_> {
                         None => (next.span(), ""),
                     };
                     self.note(Diagnostic::new(place, INDEX, format!("When using the legacy index syntax, chaining two indexes together is not permitted. Use the proper index syntax{how} instead, like [{first}][{second}].")));
+                } else {
+                    self.check_number(next);
                 }
             }
             (Kind::Star, None) => *star = Some(self.take()),
             (Kind::Star, Some(_)) => {
                 return self.first_error(next.span(), "Nested splat expression not allowed", "A splat expression (*) cannot be used inside another attribute-only splat expression.");
             }
-            (_, star) => {
-                let (summary, detail) = ("Invalid attribute name", "An attribute name is required after a dot.");
-                return match star {
+            _ => {
+                let (summary, detail) =
+                    ("Invalid attribute name", "An attribute name is required after a dot.");
+                return match star.take() {
                     Some(star) => self.first_error(star.span(), summary, detail),
                     None => self.error(next.span(), summary, detail),
                 };
@@ -116,8 +123,9 @@ impl Parser<'_> {
 
     /// What is in the brackets after a value, with the closing one.
     fn element(&mut self) -> Flow {
-        self.with_lines(true, |parser| {
-            let star = parser.accept(Kind::Star).is_some();
+        // `[*]` stands on one line.
+        let star = self.with_lines(false, |parser| parser.accept(Kind::Star).is_some());
+        self.with_lines(!star, |parser| {
             if !star && parser.expression() == Flow::Leave {
                 parser.skip_past(Kind::CloseBracket);
                 return Flow::Leave;
@@ -128,6 +136,9 @@ impl Parser<'_> {
             if parser.recovering {
                 parser.take();
                 return Flow::Go;
+            }
+            if star {
+                parser.take();
             }
             let place = parser.skip_past(Kind::CloseBracket).span();
             if star {
@@ -143,10 +154,7 @@ impl Parser<'_> {
         match token.kind {
             Kind::Number => {
                 self.take();
-                let text = self.text_of(token);
-                if number::length(text.as_bytes()) != text.len() || number::is_out_of_range(text) {
-                    self.note(Diagnostic::new(token.span(), "Invalid number literal", "Failed to recognize the value of this number literal."));
-                }
+                self.check_number(token);
                 Flow::Go
             }
             Kind::Name => {
@@ -175,7 +183,11 @@ impl Parser<'_> {
                         return Flow::Go;
                     }
                     let next = parser.take();
-                    parser.error(next.span(), "Unbalanced parentheses", "Expected a closing parenthesis to terminate the expression.")
+                    parser.error(
+                        next.span(),
+                        "Unbalanced parentheses",
+                        "Expected a closing parenthesis to terminate the expression.",
+                    )
                 })
             }
             Kind::OpenBracket => {
@@ -190,12 +202,31 @@ impl Parser<'_> {
         }
     }
 
+    fn check_number(&mut self, token: Token) {
+        let text = self.text_of(token);
+        if number::length(text.as_bytes()) != text.len() || number::is_out_of_range(text) {
+            self.note(Diagnostic::new(
+                token.span(),
+                "Invalid number literal",
+                "Failed to recognize the value of this number literal.",
+            ));
+        }
+    }
+
     fn no_value(&mut self, token: Token) -> Flow {
         // A message about this expression includes what stands in its place.
         self.value_end = token.to;
         match token.kind {
-            Kind::End => self.first_error(token.span(), "Missing expression", "Expected the start of an expression, but found the end of the file."),
-            _ => self.first_error(token.span(), "Invalid expression", "Expected the start of an expression, but found an invalid expression token."),
+            Kind::End => self.first_error(
+                token.span(),
+                "Missing expression",
+                "Expected the start of an expression, but found the end of the file.",
+            ),
+            _ => self.first_error(
+                token.span(),
+                "Invalid expression",
+                "Expected the start of an expression, but found an invalid expression token.",
+            ),
         }
     }
 }
