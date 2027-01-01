@@ -29,7 +29,7 @@ if sed -n '/^\[dependencies\]/,$p' crates/hewstone/Cargo.toml | grep -q .; then 
 version=$(node -p "require('./package.json').version")
 [ "$version" = "$(sed -n '/^\[workspace.package\]/,/^\[/{s/^version *= *"\([^"]*\)".*/\1/p;}' Cargo.toml)" ] || fail "Cargo.toml has another version"
 pins=$(git grep -n -E 'npm (install|i) .*hewstone|"@avarok/hewstone": "|^[+ ]*hewstone = ' -- README.md llms.txt refresh.toml docs crates/hewstone/README.md || true)
-[ "$(wc -l <<<"$pins")" -ge 4 ] || fail "the pins are no longer where this check looks"
+[ "$(wc -l <<<"$pins")" -ge 5 ] || fail "the pins are no longer where this check looks"
 if grep -v -F -e "--save-exact @avarok/hewstone@${version}" -e "\"@avarok/hewstone\": \"${version}\"" -e "hewstone = \"=${version}\"" <<<"$pins"; then
   fail "a line above does not pin ${version}"
 fi

@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 334" width="900" height="334" role="img" aria-label="Load the package and convert every file once">
+<rect width="900" height="334" fill="#15131d"/>
+<g font-family="ui-sans-serif, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+<text x="20" y="30" font-size="18" font-weight="600" fill="#f1eefb">Load the package and convert every file once</text>
+<text x="20" y="52" font-size="13" fill="#b9b2cf">Milliseconds, lower is better. Every line is ten times the one before.</text>
+<line x1="250.0" y1="70" x2="250.0" y2="290" stroke="#2e2a3b"/>
+<text x="250.0" y="304" font-size="11" text-anchor="middle" fill="#b9b2cf">10 ms</text>
+<line x1="436.7" y1="70" x2="436.7" y2="290" stroke="#2e2a3b"/>
+<text x="436.7" y="304" font-size="11" text-anchor="middle" fill="#b9b2cf">100 ms</text>
+<line x1="623.3" y1="70" x2="623.3" y2="290" stroke="#2e2a3b"/>
+<text x="623.3" y="304" font-size="11" text-anchor="middle" fill="#b9b2cf">1000 ms</text>
+<line x1="810.0" y1="70" x2="810.0" y2="290" stroke="#2e2a3b"/>
+<text x="810.0" y="304" font-size="11" text-anchor="middle" fill="#b9b2cf">10000 ms</text>
+<text x="240" y="96" font-size="13" text-anchor="end" fill="#f1eefb">three AWS modules</text>
+<rect x="250" y="76" width="141.8" height="15" rx="2" fill="#bef264"/>
+<text x="397.8" y="88" font-size="11" fill="#b9b2cf">57.5 ms</text>
+<rect x="250" y="94" width="387.6" height="15" rx="2" fill="#64748b"/>
+<text x="643.6" y="106" font-size="11" fill="#b9b2cf">1.19 s</text>
+<text x="240" y="148" font-size="13" text-anchor="end" fill="#f1eefb">the main.tf of every project</text>
+<rect x="250" y="128" width="189.5" height="15" rx="2" fill="#bef264"/>
+<text x="445.5" y="140" font-size="11" fill="#b9b2cf">104 ms</text>
+<rect x="250" y="146" width="446.3" height="15" rx="2" fill="#64748b"/>
+<text x="702.3" y="158" font-size="11" fill="#b9b2cf">2.46 s</text>
+<text x="240" y="200" font-size="13" text-anchor="end" fill="#f1eefb">the largest file</text>
+<rect x="250" y="180" width="134.0" height="15" rx="2" fill="#bef264"/>
+<text x="390.0" y="192" font-size="11" fill="#b9b2cf">52.2 ms</text>
+<rect x="250" y="198" width="402.0" height="15" rx="2" fill="#64748b"/>
+<text x="658.0" y="210" font-size="11" fill="#b9b2cf">1.43 s</text>
+<text x="240" y="252" font-size="13" text-anchor="end" fill="#f1eefb">one file of middle size</text>
+<rect x="250" y="232" width="7.7" height="15" rx="2" fill="#bef264"/>
+<text x="263.7" y="244" font-size="11" fill="#b9b2cf">11.0 ms</text>
+<rect x="250" y="250" width="233.9" height="15" rx="2" fill="#64748b"/>
+<text x="489.9" y="262" font-size="11" fill="#b9b2cf">179 ms</text>
+<rect x="20" y="318" width="10" height="10" rx="2" fill="#bef264"/>
+<text x="34" y="327" font-size="11" fill="#f1eefb">@avarok/hewstone 0.1.0</text>
+<rect x="180" y="318" width="10" height="10" rx="2" fill="#64748b"/>
+<text x="194" y="327" font-size="11" fill="#f1eefb">@cdktf/hcl2json 0.21.0</text>
+</g></svg>
