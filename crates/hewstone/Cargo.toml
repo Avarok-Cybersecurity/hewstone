@@ -1,0 +1,18 @@
+[package]
+name = "hewstone"
+description = "HCL, the configuration language of Terraform, to JSON text. No dependencies, no unsafe code, no_std, WebAssembly."
+documentation = "https://docs.rs/hewstone"
+readme = "README.md"
+keywords = ["hcl", "terraform", "json", "parser", "no_std"]
+categories = ["parser-implementations", "no-std", "wasm", "config"]
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+include = ["src/**", "README.md", "LICENSE-*", "NOTICE"]
+
+[lints]
+workspace = true
