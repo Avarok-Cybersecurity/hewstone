@@ -10,4 +10,4 @@ All notable changes to this project are documented here. The format follows
 
 - The npm package `@avarok/hewstone`: `parse` and `convertFiles` with the results and error messages
   of @cdktf/hcl2json 0.21.0. No dependencies.
-- The Rust crate `hewstone`: HCL to JSON text. No dependencies, no `unsafe`, `no_std` with `alloc`.
+- In browsers and workers: `parse`.
