@@ -1,0 +1,17 @@
+[package]
+name = "hewstone-wasm"
+description = "The WebAssembly module inside the npm package @avarok/hewstone."
+publish = false
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+hewstone = { path = "../hewstone" }
+
+[lints]
+workspace = true
