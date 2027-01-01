@@ -1,0 +1,29 @@
+name: Bug report
+description: A result that differs from @cdktf/hcl2json 0.21.0, an error on a good file, or a slowdown.
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you expected, and what hewstone gave instead.
+    validations:
+      required: true
+  - type: textarea
+    id: input
+    attributes:
+      label: The smallest configuration that shows it
+      description: "Please remove account numbers, host names and secrets."
+      render: terraform
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: hewstone version or commit, Node.js or browser version, system
+    validations:
+      required: true
+  - type: textarea
+    id: compat
+    attributes:
+      label: What @cdktf/hcl2json 0.21.0 gives (if known)

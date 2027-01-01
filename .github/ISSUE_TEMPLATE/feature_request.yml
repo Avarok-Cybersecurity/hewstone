@@ -1,0 +1,16 @@
+name: Feature request
+description: Something hewstone does not do yet.
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: want
+    attributes:
+      label: What you need
+      description: The function or option, and what your program does with it.
+    validations:
+      required: true
+  - type: textarea
+    id: upstream
+    attributes:
+      label: Does @cdktf/hcl2json have it?
+      description: Name the function if so. Please don't paste its source.
