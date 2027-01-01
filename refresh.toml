@@ -24,8 +24,8 @@ migration = [
   "# package.json and one import",
   '- "@cdktf/hcl2json": "0.21.0"',
   '+ "@avarok/hewstone": "0.1.0"',
-  '- import { parse } from "@cdktf/hcl2json";',
-  '+ import { parse } from "@avarok/hewstone";',
+  '- import { parse, convertFiles } from "@cdktf/hcl2json";',
+  '+ import { parse, convertFiles } from "@avarok/hewstone";',
 ]
 
 [[stats]]
