@@ -73,7 +73,7 @@ The pin is exact, so no later version reaches you before you choose it:
 |---|---|---|
 | state | repository archived on 10 December 2025 | new |
 | [other npm packages](docs/DEPENDENCIES.md), all levels | 4, and 7 Go modules compiled in | 0, and no crates compiled in |
-| WebAssembly module | 6,505,603 bytes | 219,374 bytes |
+| WebAssembly module | 6,506 KB | 219 KB |
 | `parse`, `convertFiles` | yes | yes, the same results |
 | functions for single expressions | yes | no |
 | in browsers | not documented | `parse` |

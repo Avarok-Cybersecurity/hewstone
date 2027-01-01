@@ -18,7 +18,7 @@ Compiling for size instead of speed makes the module 46 KB smaller and converts 
 ## WebAssembly or JavaScript?
 
 Before the decision, a prototype in plain JavaScript was measured: no messages, no Unicode rules, only the common syntax, and
-objects built directly without JSON text in between. On an Apple M3 with Node.js 20, in milliseconds:
+objects built directly without JSON text in between. On an Apple M3 Max with Node.js 20, in milliseconds:
 
 | | prototype in JavaScript | hewstone |
 |---|---:|---:|

@@ -16,7 +16,7 @@ if (!corpus || !from) throw new Error("usage: node bench/run.mjs <corpus> <folde
 const runs = Number(runsText);
 
 const version = (name) => {
-  const main = require.resolve(packages.module(name), { paths: [from] });
+  const main = packages.resolve(name, from);
   const root = main.slice(0, main.lastIndexOf(`${packages.module(name)}/`) + packages.module(name).length);
   return JSON.parse(readFileSync(join(root, "package.json"), "utf8")).version;
 };
