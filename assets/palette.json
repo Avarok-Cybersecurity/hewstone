@@ -1,0 +1,9 @@
+{
+  "name": "hewstone",
+  "accent": { "light": "#3f5468", "dark": "#b6c9dc" },
+  "brand": { "light": "#4d7c0f", "dark": "#bef264" },
+  "mark": {
+    "light": { "stone": "#3f5468", "face": "#4d7c0f" },
+    "dark": { "stone": "#b6c9dc", "face": "#bef264" }
+  }
+}

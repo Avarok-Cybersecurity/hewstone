@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" width="1200" height="630" role="img" aria-label="hewstone: Terraform files to JSON, without dependencies">
+  <title>hewstone: Terraform files to JSON, without dependencies</title>
+  <rect width="1200" height="630" fill="#0f1216"/>
+  <svg x="80" y="96" width="176" height="176" viewBox="0 0 64 64">
+  <path d="M6 21 L29.5 34 V60 L6 47 Z" fill="#b6c9dc"/>
+  <path d="M34.5 34 L40 31 L58 42.5 V47 L34.5 60 Z" fill="#b6c9dc"/>
+  <path d="M32 4 L46 11.7 L37.5 26.7 L32 29.8 L8.5 17 Z" fill="#b6c9dc"/>
+  <path d="M50.5 14.2 L58 18.3 V36.8 L42 26.6 Z" fill="#bef264"/>
+  </svg>
+  <g font-family="ui-sans-serif, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+    <text x="296" y="215" font-size="108" font-weight="700" fill="#f1f5f9">hewstone</text>
+    <text x="80" y="362" font-size="44" font-weight="600" fill="#f1f5f9">Terraform files to JSON, without dependencies</text>
+    <text x="80" y="420" font-size="30" fill="#b3bfcc">parse and convertFiles, with the results of @cdktf/hcl2json 0.21.0</text>
+    <text x="80" y="470" font-size="30" fill="#b3bfcc">Safe Rust in WebAssembly, for Node.js and browsers</text>
+    <text x="80" y="560" font-size="24" fill="#b3bfcc">MIT OR Apache-2.0 · github.com/Avarok-Cybersecurity/hewstone</text>
+  </g>
+</svg>
