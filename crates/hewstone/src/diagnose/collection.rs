@@ -140,12 +140,10 @@ impl Parser<'_> {
                 close,
             );
         }
-        let Some(first) = self.spanned() else { return Flow::Leave };
-        let mut value = None;
-        if self.accept(Kind::Arrow).is_some() {
-            let Some(found) = self.spanned() else { return Flow::Leave };
-            value = Some(found);
-        }
+        // A value is read even if its key was wrong.
+        let first = self.spanned();
+        let value = self.accept(Kind::Arrow).map(|_| self.spanned());
+        let (Some(first), None | Some(Some(_))) = (first, value) else { return Flow::Leave };
         let group = self.accept(Kind::Ellipsis);
         if self.word("if") && self.expression() == Flow::Leave {
             return Flow::Leave;

@@ -173,32 +173,44 @@ impl Converter<'_> {
         first: usize,
         inside: Option<(usize, Failure)>,
     ) -> Option<(usize, Failure)> {
-        // Each place, by its keys: whether blocks end there.
-        let mut places: BTreeMap<Vec<&[u8]>, bool> = BTreeMap::new();
+        // Each place, by the number of the one above it and its key: its own number, and whether blocks end there.
+        let mut places: BTreeMap<(usize, &[u8]), (usize, bool)> = BTreeMap::new();
         for (index, item) in items.iter().enumerate().filter(|(_, item)| item.block) {
-            if let Some((number, failure)) = &inside {
-                if *number == first + index {
-                    return Some((*number, failure.clone()));
-                }
-            }
-            let path: Vec<&[u8]> =
-                self.path[item.path.0..item.path.1].iter().map(|key| self.key_text(*key)).collect();
-            let text = |key: &[u8]| String::from_utf8_lossy(key).to_string();
-            for length in 1..=path.len() {
-                let ends = length == path.len();
-                let known = *places.entry(path[..length].to_vec()).or_insert(ends);
-                let kind = match (known, ends) {
-                    (true, false) => {
-                        let names: Vec<String> = path.iter().map(|key| text(key)).collect();
-                        Kind::BelowBlocks(names.join("."))
-                    }
-                    (false, true) => Kind::AmongLabels(text(path[length - 1])),
-                    _ => continue,
-                };
-                return Some((first + index, Failure { blocks: 1, kind }));
-            }
+            let number = first + index;
+            let conflict = self.conflict(&mut places, *item);
+            return match (&inside, conflict) {
+                // Labels are looked at before the content of the block, and its end after that.
+                (Some((at, _)), Some(Kind::AmongLabels(_)) | None) if *at == number => inside,
+                (_, Some(kind)) => Some((number, Failure { blocks: 1, kind })),
+                (_, None) => continue,
+            };
         }
         inside
+    }
+
+    /// Adds a block to the places. What is wrong with it there.
+    fn conflict<'s>(
+        &'s self,
+        places: &mut BTreeMap<(usize, &'s [u8]), (usize, bool)>,
+        item: Item,
+    ) -> Option<Kind> {
+        let path = &self.path[item.path.0..item.path.1];
+        let text = |key: &Key| String::from_utf8_lossy(self.key_text(*key)).to_string();
+        let mut above = 0;
+        for (index, key) in path.iter().enumerate() {
+            let ends = index + 1 == path.len();
+            let next = (places.len() + 1, ends);
+            let known = *places.entry((above, self.key_text(*key))).or_insert(next);
+            above = known.0;
+            if known.1 && !ends {
+                let names: Vec<String> = path.iter().map(text).collect();
+                return Some(Kind::BelowBlocks(names.join(".")));
+            }
+            if ends && !known.1 {
+                return Some(Kind::AmongLabels(text(key)));
+            }
+        }
+        None
     }
 }
 
