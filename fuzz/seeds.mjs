@@ -1,14 +1,18 @@
-// Writes the texts of the recorded cases as seeds: fuzz/corpus/json. Usage: node fuzz/seeds.mjs
+// Writes the texts of the recorded cases as seeds: fuzz/corpus/json and fuzz/corpus/expression.
+// Usage: node fuzz/seeds.mjs
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 
-const cases = new URL("../compat/cases/", import.meta.url);
-const seeds = new URL("./corpus/json/", import.meta.url);
-mkdirSync(seeds, { recursive: true });
-let count = 0;
-for (const file of readdirSync(cases)) {
-  if (!file.endsWith(".json") || file === "convert-files.json") continue;
-  for (const { input } of JSON.parse(readFileSync(new URL(file, cases), "utf8"))) {
-    if (input.length < 2000) writeFileSync(new URL(`case-${(count += 1)}`, seeds), input);
-  }
+const compat = new URL("../compat/", import.meta.url);
+const inputs = (file) => JSON.parse(readFileSync(new URL(file, compat), "utf8")).map(({ input }) => input);
+const files = readdirSync(new URL("cases/", compat)).filter((file) => file.endsWith(".json") && file !== "convert-files.json");
+
+for (const [target, texts] of Object.entries({
+  json: files.flatMap((file) => inputs(`cases/${file}`)),
+  expression: inputs("functions/cases.json"),
+})) {
+  const seeds = new URL(`./corpus/${target}/`, import.meta.url);
+  mkdirSync(seeds, { recursive: true });
+  const short = texts.filter((text) => text.length < 2000);
+  short.forEach((text, index) => writeFileSync(new URL(`case-${index + 1}`, seeds), text));
+  console.log(`${target}: ${short.length} seeds`);
 }
-console.log(`${count} seeds`);
