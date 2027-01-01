@@ -41,6 +41,7 @@ impl Converter<'_> {
             let directive = self.peek() == b'%';
             template.mixed = true;
             template.trim = false;
+            template.line_start = false;
             self.at += 2;
             if self.peek() == b'~' {
                 self.at += 1;

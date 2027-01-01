@@ -73,7 +73,8 @@ impl Converter<'_> {
             return Err(Stop::Invalid);
         }
         self.at += 1;
-        self.decode(found);
+        let text = self.decoded(found);
+        self.raw.push_str(&text);
         Ok(())
     }
 
@@ -84,7 +85,8 @@ impl Converter<'_> {
         if template.write {
             let text = &self.text[found.from..found.to];
             if found.escapes || found.normalize {
-                self.decode(found);
+                let text = self.decoded(found);
+                self.unicode.normalize(&text, &mut self.raw);
                 self.double_markers(template.last);
             } else {
                 self.raw.push_str(text);
@@ -135,8 +137,8 @@ impl Converter<'_> {
         Ok(found)
     }
 
-    /// Appends what a piece of text means: escapes replaced, `${` for `$${`, in normal form.
-    fn decode(&mut self, found: Scanned) {
+    /// What a piece of text means: escapes replaced, `${` for `$${`.
+    fn decoded(&self, found: Scanned) -> String {
         let mut rest = &self.text[found.from..found.to];
         let mut text = String::with_capacity(rest.len());
         while let Some(at) = rest.find(['\\', '$', '%']) {
@@ -153,7 +155,7 @@ impl Converter<'_> {
             rest = &rest[length..];
         }
         text.push_str(rest);
-        self.unicode.normalize(&text, &mut self.raw);
+        text
     }
 
     /// Writes `$${` for every `${` from a place in `raw` on, and the same for `%{`.

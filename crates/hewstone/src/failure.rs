@@ -16,6 +16,8 @@ pub enum Kind {
     Operand { from: usize, to: usize, required: &'static str },
     /// `-null` or `!null`. Where the whole expression is.
     Null { from: usize, to: usize },
+    /// A number is so large that JSON has no form for it. Found only after everything else.
+    Infinite,
     /// A block has labels below a place where blocks already ended: its type and labels, with dots.
     BelowBlocks(String),
     /// A block ends where others have labels: its last key.

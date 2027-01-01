@@ -1,0 +1,171 @@
+//! Expressions.
+
+use super::{
+    token::{Kind, Token},
+    Diagnostic, Flow, Parser,
+};
+use crate::convert::number;
+use alloc::format;
+
+const INDEX: &str = "Invalid legacy index syntax";
+
+impl Parser<'_> {
+    pub(super) fn expression(&mut self) -> Flow {
+        self.deeper(|parser| {
+            if parser.operations() == Flow::Leave {
+                return Flow::Leave;
+            }
+            if parser.accept(Kind::Question).is_none() {
+                return Flow::Go;
+            }
+            if parser.expression() == Flow::Leave {
+                return Flow::Leave;
+            }
+            if parser.accept(Kind::Colon).is_none() {
+                let next = parser.peek();
+                parser.note(Diagnostic::new(next.span(), "Missing false expression in conditional", "The conditional operator (...?...:...) requires a false expression, delimited by a colon."));
+                return Flow::Go;
+            }
+            parser.expression()
+        })
+    }
+
+    fn operations(&mut self) -> Flow {
+        loop {
+            while matches!(self.peek().kind, Kind::Minus | Kind::Not) {
+                self.take();
+            }
+            if self.term() == Flow::Leave {
+                return Flow::Leave;
+            }
+            if !matches!(self.peek().kind, Kind::Operator | Kind::Star | Kind::Minus) {
+                return Flow::Go;
+            }
+            self.take();
+        }
+    }
+
+    /// A value with everything that follows it: members, elements, all members.
+    fn term(&mut self) -> Flow {
+        let mut flow = self.value();
+        // The `*` of a `.*` that is not ended by a bracket yet.
+        let mut star: Option<Token> = None;
+        while flow == Flow::Go {
+            flow = match self.peek().kind {
+                Kind::Dot => {
+                    self.take();
+                    self.member(&mut star)
+                }
+                Kind::OpenBracket => {
+                    self.take();
+                    star = None;
+                    self.element()
+                }
+                _ => break,
+            };
+        }
+        flow
+    }
+
+    fn member(&mut self, star: &mut Option<Token>) -> Flow {
+        let next = self.peek();
+        let text = self.text_of(next);
+        match (next.kind, &star) {
+            (Kind::Name, _) => {
+                self.take();
+            }
+            (Kind::Number, _) => {
+                self.take();
+                if let Some((first, second)) = text.split_once('.') {
+                    let (place, how) = match star {
+                        Some(star) => (star.span(), " with a full splat expression [*]"),
+                        None => (next.span(), ""),
+                    };
+                    self.note(Diagnostic::new(place, INDEX, format!("When using the legacy index syntax, chaining two indexes together is not permitted. Use the proper index syntax{how} instead, like [{first}][{second}].")));
+                }
+            }
+            (Kind::Star, None) => *star = Some(self.take()),
+            (Kind::Star, Some(_)) => {
+                return self.first_error(next.span(), "Nested splat expression not allowed", "A splat expression (*) cannot be used inside another attribute-only splat expression.");
+            }
+            (_, star) => {
+                let (summary, detail) = ("Invalid attribute name", "An attribute name is required after a dot.");
+                return if star.is_some() {
+                    self.first_error(next.span(), summary, detail)
+                } else {
+                    self.error(next.span(), summary, detail)
+                };
+            }
+        }
+        Flow::Go
+    }
+
+    /// What is in the brackets after a value, with the closing one.
+    fn element(&mut self) -> Flow {
+        self.with_lines(true, |parser| {
+            let star = parser.accept(Kind::Star).is_some();
+            if !star && parser.expression() == Flow::Leave {
+                parser.skip_past(Kind::CloseBracket);
+                return Flow::Leave;
+            }
+            if parser.accept(Kind::CloseBracket).is_some() {
+                return Flow::Go;
+            }
+            parser.skip_past(Kind::CloseBracket);
+            let place = parser.tokens[parser.at - usize::from(parser.peek().kind != Kind::End)].span();
+            if star {
+                parser.first_error(place, "Missing close bracket on splat index", "The star for a full splat operator must be immediately followed by a closing bracket (\"]\").")
+            } else {
+                parser.first_error(place, "Missing close bracket on index", "The index operator must end with a closing bracket (\"]\").")
+            }
+        })
+    }
+
+    fn value(&mut self) -> Flow {
+        let token = self.peek();
+        match token.kind {
+            Kind::Number => {
+                self.take();
+                let text = self.text_of(token);
+                if number::length(text.as_bytes()) != text.len() || number::is_out_of_range(text) {
+                    self.note(Diagnostic::new(token.span(), "Invalid number literal", "Failed to recognize the value of this number literal."));
+                }
+                Flow::Go
+            }
+            Kind::Name => {
+                self.take();
+                match self.peek().kind {
+                    Kind::OpenParenthesis | Kind::Scope => self.call(token),
+                    _ => Flow::Go,
+                }
+            }
+            Kind::OpenQuote | Kind::OpenHeredoc => {
+                self.take();
+                self.template(token.kind)
+            }
+            Kind::OpenParenthesis => {
+                self.take();
+                self.with_lines(true, |parser| {
+                    if parser.expression() == Flow::Leave {
+                        return Flow::Leave;
+                    }
+                    if parser.accept(Kind::CloseParenthesis).is_some() {
+                        return Flow::Go;
+                    }
+                    let next = parser.peek();
+                    parser.error(next.span(), "Unbalanced parentheses", "Expected a closing parenthesis to terminate the expression.")
+                })
+            }
+            Kind::OpenBracket => {
+                self.take();
+                self.with_lines(true, |parser| parser.array(token))
+            }
+            Kind::OpenBrace => {
+                self.take();
+                self.with_lines(true, |parser| parser.object(token))
+            }
+            Kind::End => self.first_error(token.span(), "Missing expression", "Expected the start of an expression, but found the end of the file."),
+            _ => self.first_error(token.span(), "Invalid expression", "Expected the start of an expression, but found an invalid expression token."),
+        }
+    }
+}

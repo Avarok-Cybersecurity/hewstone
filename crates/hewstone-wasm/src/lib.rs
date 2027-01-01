@@ -41,7 +41,8 @@ extern "C" fn convert(name: usize, len: usize) -> u32 {
             Ok(()) => 1,
             Err(error) => {
                 buffers.output.clear();
-                error.write(name, &mut buffers.output);
+                let name = String::from_utf8_lossy(name);
+                buffers.output.extend_from_slice(error.message(&name).as_bytes());
                 0
             }
         }

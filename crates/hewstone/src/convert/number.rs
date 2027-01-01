@@ -25,30 +25,69 @@ fn parts(literal: &str) -> Parts<'_> {
     }
 }
 
+fn digits(source: &[u8]) -> usize {
+    source.iter().take_while(|byte| byte.is_ascii_digit()).count()
+}
+
+/// The length of the exponent at the start of some bytes, or 0.
+pub fn exponent(source: &[u8]) -> usize {
+    let before = match source {
+        [b'e' | b'E', b'+' | b'-', ..] => 2,
+        [b'e' | b'E', ..] => 1,
+        _ => return 0,
+    };
+    match digits(&source[before..]) {
+        0 => 0,
+        count => before + count,
+    }
+}
+
 /// The length of the number literal at the start of some bytes.
 pub fn length(source: &[u8]) -> usize {
-    let digits = |from: usize| source[from..].iter().take_while(|byte| byte.is_ascii_digit()).count();
-    let exponent = |from: usize| {
-        let sign = usize::from(matches!(source.get(from + 1), Some(b'+' | b'-')));
-        let found = matches!(source.get(from), Some(b'e' | b'E')) && from + 1 + sign < source.len();
-        let count = if found { digits(from + 1 + sign) } else { 0 };
-        if count == 0 { 0 } else { 1 + sign + count }
-    };
-    let mut end = digits(0);
+    let mut end = digits(source);
     if source.get(end) == Some(&b'.') {
-        let fraction = digits(end + 1);
-        if fraction > 0 || exponent(end + 1) > 0 {
+        let fraction = digits(&source[end + 1..]);
+        if fraction > 0 || exponent(&source[end + 1..]) > 0 {
             end += 1 + fraction;
         }
     }
-    end + exponent(end)
+    end + exponent(&source[end..])
 }
 
-/// Whether the exponent is so large that the literal is not accepted.
-pub fn is_out_of_range(literal: &str) -> bool {
-    let exponent = parts(literal).exponent;
-    exponent >= i64::from(i32::MAX) || exponent <= i64::MIN + 1
+/// The same for what was meant as a number but is none: `1.2.3`, `1..2`, `1e5e5`.
+pub fn wrong_length(source: &[u8]) -> usize {
+    let mut end = length(source);
+    loop {
+        let rest = &source[end..];
+        let dots = rest.iter().take_while(|byte| **byte == b'.').count();
+        match (length(&rest[dots..]), exponent(rest)) {
+            (0, 0) => return end,
+            (0, more) => end += more,
+            // Without dots the digits would have been part of the number.
+            (more, _) => end += dots + more,
+        }
+    }
 }
+
+/// Whether the number is too large to be accepted at all: about 2 to the power of 2 to the power of 31.
+pub fn is_out_of_range(literal: &str) -> bool {
+    let Parts { whole, fraction, exponent } = parts(literal);
+    if exponent == i64::MIN || exponent == i64::MAX {
+        return true;
+    }
+    let digits = || whole.bytes().chain(fraction.bytes());
+    // Nobody writes 38 digits before such an exponent; then an estimate is good enough.
+    let bits = if digits().count() <= 38 {
+        let value = digits().fold(0u128, |value, digit| value * 10 + u128::from(digit - b'0'));
+        i64::from(128 - value.leading_zeros())
+    } else {
+        digits().count() as i64 * 10 / 3
+    };
+    bits > 0 && exponent.saturating_sub(fraction.len() as i64).saturating_add(bits) > i64::from(i32::MAX)
+}
+
+/// A number with this many digits before the point counts as infinite.
+const INFINITE: i64 = 646_456_994;
 
 impl Converter<'_> {
     /// Takes the number literal that begins here.
@@ -56,7 +95,7 @@ impl Converter<'_> {
         let from = self.at;
         self.at += length(&self.source[from..]);
         // `1.2.3` is one wrong number, and not an element of 1.2.
-        let more = self.peek() == b'.' && self.byte(self.at + 1).is_ascii_digit();
+        let more = wrong_length(&self.source[from..]) > self.at - from;
         if more || is_out_of_range(&self.text[from..self.at]) {
             return Err(Stop::Invalid);
         }
@@ -65,6 +104,9 @@ impl Converter<'_> {
 
     /// Writes a literal as JSON: the same digits, without what JSON does not allow.
     pub(super) fn write_number(&mut self, (from, to): Span) {
+        if to - from > 9 {
+            self.check_finite(from, to);
+        }
         let literal = &self.source[from..to];
         let zeros = literal.iter().take_while(|byte| **byte == b'0').count();
         let whole = literal[zeros..].first().is_some_and(u8::is_ascii_digit);
@@ -75,6 +117,17 @@ impl Converter<'_> {
                 self.out.extend_from_slice(&literal[point + 1..]);
             }
             None => self.out.extend_from_slice(literal),
+        }
+    }
+
+    /// A value may be larger than a JavaScript number, but not as large as the language allows.
+    fn check_finite(&mut self, from: usize, to: usize) {
+        let Parts { whole, fraction, exponent } = parts(&self.text[from..to]);
+        let is_zero = whole.is_empty() && fraction.is_empty();
+        let leading = if whole.is_empty() { fraction.bytes().take_while(|digit| *digit == b'0').count() } else { 0 };
+        let before = (whole.len() as i64 - leading as i64).saturating_add(exponent);
+        if before >= INFINITE && !is_zero {
+            self.infinite = true;
         }
     }
 
@@ -91,6 +144,10 @@ impl Converter<'_> {
             return Ok(());
         }
         let before = (whole.len() as i64 - leading as i64).saturating_add(exponent);
+        if before >= INFINITE {
+            self.raw.push_str("+Inf");
+            return Ok(());
+        }
         if before.saturating_abs() > MAX_WRITTEN {
             return Err(Stop::LongNumber(from));
         }

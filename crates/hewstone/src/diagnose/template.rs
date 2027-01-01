@@ -1,0 +1,132 @@
+//! Strings, heredocs and labels.
+
+use super::{
+    token::{Kind, Token},
+    Diagnostic, Flow, Parser,
+};
+use crate::convert::quoted::escape;
+use alloc::format;
+
+const ESCAPE: &str = "Invalid escape sequence";
+const EXTRA: &str = "Expected a closing brace to end the interpolation expression, but found extra characters.\n\nThis can happen when you include interpolation syntax for another language, such as shell scripting, but forget to escape the interpolation start token. If this is an embedded sequence for another language, escape it by starting with \"$${\" instead of just \"${\".";
+
+impl Parser<'_> {
+    /// A template after its opening token, with the closing one.
+    pub(super) fn template(&mut self, open: Kind) -> Flow {
+        let free = core::mem::replace(&mut self.free, false);
+        let mut markers = alloc::vec::Vec::new();
+        let mut flow = Flow::Go;
+        let end = loop {
+            let token = self.take();
+            let part = match token.kind {
+                Kind::Plain => Flow::Go,
+                Kind::Quoted => {
+                    self.escapes(token);
+                    Flow::Go
+                }
+                Kind::Interpolation => self.interpolation(token),
+                Kind::Directive => self.directive(token, &mut markers),
+                Kind::CloseQuote | Kind::CloseHeredoc => break token,
+                _ => {
+                    let part = self.first_error(token.span(), "Unterminated template string", "No closing marker was found for the string.");
+                    self.skip_past(if open == Kind::OpenQuote { Kind::CloseQuote } else { Kind::CloseHeredoc });
+                    flow = if part == Flow::Leave { part } else { flow };
+                    break token;
+                }
+            };
+            if part == Flow::Leave {
+                flow = part;
+            }
+        };
+        self.free = free;
+        if self.deep.is_none() {
+            self.check_markers(markers, end);
+        }
+        flow
+    }
+
+    fn interpolation(&mut self, open: Token) -> Flow {
+        let mut flow = self.with_lines(true, Self::expression);
+        if flow == Flow::Go {
+            let next = self.with_lines(true, Self::peek);
+            let where_to = match next.kind {
+                Kind::EndSequence => {
+                    self.take();
+                    return Flow::Go;
+                }
+                Kind::CloseQuote => "the quoted template",
+                Kind::End => "the file",
+                _ => "",
+            };
+            flow = if where_to.is_empty() {
+                self.first_error(next.span(), "Extra characters after interpolation expression", EXTRA)
+            } else {
+                self.first_error(open.span(), "Unclosed template interpolation sequence", format!("There is no closing brace for this interpolation sequence before the end of {where_to}. This might be caused by incorrect nesting inside the given expression."))
+            };
+        }
+        self.skip_past(Kind::EndSequence);
+        flow
+    }
+
+    fn escapes(&mut self, token: Token) {
+        let text = self.text_of(token);
+        let mut at = 0;
+        while let Some(next) = text[at..].find('\\') {
+            at += next;
+            let rest = &text[at..];
+            let length = match escape(rest) {
+                Some((_, length)) => length,
+                None => {
+                    let (length, detail) = wrong_escape(rest);
+                    self.note(Diagnostic::new((token.from + at, token.from + at + length), ESCAPE, detail));
+                    length
+                }
+            };
+            at += length;
+        }
+    }
+
+    /// A label after its opening quote.
+    pub(super) fn label(&mut self) -> Flow {
+        loop {
+            let token = self.take();
+            match token.kind {
+                Kind::CloseQuote => return Flow::Go,
+                Kind::Quoted => self.escapes(token),
+                Kind::Interpolation | Kind::Directive => {
+                    let sign = &self.text[token.from..=token.from];
+                    let _ = self.error((token.from, token.from + 2), "Invalid string literal", format!("Template sequences are not allowed in this string. To include a literal \"{sign}\", double it (as \"{sign}{sign}\") to escape it."));
+                    self.skip_past(Kind::EndSequence);
+                }
+                Kind::End => {
+                    self.note(Diagnostic::new(token.span(), "Unterminated string literal", "Unable to find the closing quote mark before the end of the file."));
+                    return Flow::Go;
+                }
+                _ => {
+                    let _ = self.error(token.span(), "Invalid string literal", "This item is not valid in a string literal.");
+                    self.skip_past(Kind::CloseQuote);
+                    return Flow::Leave;
+                }
+            }
+        }
+    }
+}
+
+/// The length of an escape sequence that means nothing, and what is wrong with it.
+fn wrong_escape(text: &str) -> (usize, alloc::string::String) {
+    let selector = text[1..].chars().next().unwrap_or('\\');
+    let (digits, number) = match selector {
+        'u' => (4, "four"),
+        'U' => (8, "eight"),
+        _ => {
+            let detail = format!("The symbol \"{selector}\" is not a valid escape sequence selector.");
+            return (1 + selector.len_utf8(), detail);
+        }
+    };
+    let found = text[2..].bytes().take(digits).take_while(u8::is_ascii_hexdigit).count();
+    let detail = match u32::from_str_radix(&text[2..2 + found], 16) {
+        Ok(code) if found == digits => format!("Cannot encode character U+{code:04x} in UTF-8."),
+        _ => format!("The \\{selector} escape sequence must be followed by {number} hexadecimal digits."),
+    };
+    (2 + found, detail)
+}

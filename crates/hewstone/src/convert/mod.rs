@@ -12,11 +12,11 @@ mod body;
 mod collection;
 mod expression;
 mod heredoc;
-mod number;
-mod quoted;
+pub mod number;
+pub mod quoted;
 mod template;
 
-use crate::{failure::Failure, unicode::Unicode, MAX_DEPTH};
+use crate::{failure::{Failure, Kind}, unicode::Unicode, MAX_DEPTH};
 use alloc::{string::String, vec::Vec};
 use assemble::Item;
 
@@ -53,6 +53,8 @@ pub struct Converter<'a> {
     spare: Vec<u8>,
     /// The first value that cannot be converted, although the text is valid.
     failure: Option<Failure>,
+    /// Whether a number is so large that JSON has no form for it. That is found only after everything else.
+    infinite: bool,
     unicode: Unicode,
 }
 
@@ -62,6 +64,7 @@ struct Mark {
     out: usize,
     raw: usize,
     failed: bool,
+    infinite: bool,
 }
 
 /// Appends the JSON of a configuration to `out`.
@@ -78,10 +81,12 @@ pub fn convert(text: &str, out: &mut Vec<u8>) -> Step<Result<(), Failure>> {
         path: Vec::new(),
         spare: Vec::new(),
         failure: None,
+        infinite: false,
         unicode: Unicode::default(),
     };
     converter.file()?;
-    Ok(converter.failure.map_or(Ok(()), Err))
+    let infinite = converter.infinite.then_some(Failure { blocks: 0, kind: Kind::Infinite });
+    Ok(converter.failure.or(infinite).map_or(Ok(()), Err))
 }
 
 impl Converter<'_> {
@@ -104,12 +109,13 @@ impl Converter<'_> {
     }
 
     fn mark(&self) -> Mark {
-        Mark { out: self.out.len(), raw: self.raw.len(), failed: self.failure.is_some() }
+        Mark { out: self.out.len(), raw: self.raw.len(), failed: self.failure.is_some(), infinite: self.infinite }
     }
 
     fn cut(&mut self, mark: Mark) {
         self.out.truncate(mark.out);
         self.raw.truncate(mark.raw);
+        self.infinite = mark.infinite;
         if !mark.failed {
             self.failure = None;
         }

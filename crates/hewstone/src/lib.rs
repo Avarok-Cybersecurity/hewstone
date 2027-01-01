@@ -8,19 +8,26 @@ extern crate alloc;
 extern crate std;
 
 mod convert;
+mod diagnose;
+mod error;
 mod failure;
 mod json;
 mod unicode;
 
+pub use error::Error;
+
+use alloc::vec::Vec;
+
 /// How deep brackets, blocks and templates may be inside each other.
 pub const MAX_DEPTH: usize = 1000;
-/// tmp
-pub struct Error(alloc::string::String);
-impl Error {
-    /// tmp
-    pub fn write(&self, _name: &[u8], out: &mut alloc::vec::Vec<u8>) { out.extend_from_slice(self.0.as_bytes()); }
-}
-/// tmp
-pub fn write_json(text: &str, out: &mut alloc::vec::Vec<u8>) -> Result<(), Error> {
-    match convert::convert(text, out) { Ok(Ok(())) => Ok(()), Ok(Err(f)) => Err(Error(alloc::format!("{f:?}"))), Err(s) => Err(Error(alloc::format!("{s:?}"))) }
+
+/// Appends the JSON of an HCL text to `out`. The keys of every object are sorted by their bytes.
+///
+/// After an error there may be a part of the JSON in `out`.
+pub fn write_json(text: &str, out: &mut Vec<u8>) -> Result<(), Error> {
+    match convert::convert(text, out) {
+        Ok(Ok(())) => Ok(()),
+        Ok(Err(failure)) => Err(Error::new(text, Ok(failure))),
+        Err(stop) => Err(Error::new(text, Err(stop))),
+    }
 }

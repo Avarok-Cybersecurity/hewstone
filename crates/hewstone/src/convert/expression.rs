@@ -213,7 +213,7 @@ impl Converter<'_> {
                     } else if self.peek().is_ascii_digit() {
                         let from = self.at;
                         self.number()?;
-                        if !self.source[from..self.at].iter().all(u8::is_ascii_digit) {
+                        if self.source[from..self.at].contains(&b'.') {
                             return Err(Stop::Invalid);
                         }
                         true
