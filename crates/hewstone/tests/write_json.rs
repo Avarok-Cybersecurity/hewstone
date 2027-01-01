@@ -37,7 +37,7 @@ fn depth_has_a_limit_that_is_the_same_for_every_kind_of_nesting() {
             let text = |depth| format!("a = {}1{}", open.repeat(depth), close.repeat(depth));
             assert!(json(&text(MAX_DEPTH / 2 - 1)).is_ok(), "{open}");
             let error = json(&text(MAX_DEPTH * 50)).unwrap_err();
-            assert!(error.contains("Nested more than 1000 levels deep."), "{open}: {error}");
+            assert!(error.contains("Nested more than 300 levels deep."), "{open}: {error}");
         }
     });
 }

@@ -19,8 +19,9 @@ pub use error::Error;
 
 use alloc::vec::Vec;
 
-/// How deep brackets, blocks and templates may be inside each other.
-pub const MAX_DEPTH: usize = 1000;
+/// How deep brackets, blocks and templates may be inside each other. JavaScript gives a call about one
+/// megabyte of stack, and the most a level takes of it is near 1.3 KB.
+pub const MAX_DEPTH: usize = 300;
 
 /// Appends the JSON of an HCL text to `out`. The keys of every object are sorted by their bytes.
 ///

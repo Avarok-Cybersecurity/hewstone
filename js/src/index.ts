@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { convertFolder } from "./folder";
 import { starter } from "./module";
 
-const start = starter({
+const convert = starter({
   start: (bytes) => new WebAssembly.Instance(new WebAssembly.Module(bytes)),
   fromBase64: (text) => new Uint8Array(Buffer.from(text, "base64")),
   decode: (bytes) => Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString("utf8"),
@@ -12,7 +12,7 @@ const start = starter({
 
 /** Converts HCL to JSON. `filename` only appears in error messages. */
 export async function parse(filename: string, contents: string): Promise<Record<string, any>> {
-  return JSON.parse((await start())(filename, contents)) as Record<string, any>;
+  return JSON.parse(await convert(filename, contents)) as Record<string, any>;
 }
 
 /** Converts all `.tf` and `.tf.json` files of one folder, without the folders in it, to one object. */

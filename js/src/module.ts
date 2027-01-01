@@ -20,8 +20,12 @@ export interface Platform {
 
 const encoder = new TextEncoder();
 
-/** Converts one text: the JSON text, or an exception with the message of the original package. */
-export type Convert = (filename: string, contents: string) => string;
+/** The JSON text, or the message of the original package. */
+interface Answer {
+  readonly fine: boolean;
+  readonly text: string;
+}
+type Convert = (filename: string, contents: string) => Answer;
 
 /** What stands for a value that is no text. As contents it is an error, as a name it is only shown. */
 function describe(value: unknown): string {
@@ -50,27 +54,34 @@ function connect(exports: Exports, platform: Platform): Convert {
     const length = write(describe(contents), name);
     const fine = exports.convert(name, length) === 1;
     const text = platform.decode(new Uint8Array(exports.memory.buffer, exports.output(), exports.output_len()));
-    if (!fine) throw new Error(text);
-    return text;
+    return { fine, text };
   };
 }
 
 /**
- * Starts the module at the first call; every later call gets the same one. Should it ever stop in the middle
- * of its work (no memory left), the next call gets a new one.
+ * Starts the module at the first call; every later call uses the same one. Should it ever stop in the middle
+ * of its work (no memory left), what it holds is not to be trusted any more, and the calls after that get a
+ * new one.
  */
-export function starter(platform: Platform): () => Promise<Convert> {
+export function starter(platform: Platform): (filename: string, contents: string) => Promise<string> {
   let started: Promise<Convert> | undefined;
-  return () =>
-    (started ??= Promise.resolve(platform.start(platform.fromBase64(WASM_BASE64))).then((instance) => {
-      const convert = connect(instance.exports as unknown as Exports, platform);
-      return (filename, contents) => {
-        try {
-          return convert(filename, contents);
-        } catch (error) {
-          if (error instanceof WebAssembly.RuntimeError) started = undefined;
-          throw error;
-        }
-      };
-    }));
+  return async (filename, contents) => {
+    for (;;) {
+      const current = (started ??= Promise.resolve(platform.start(platform.fromBase64(WASM_BASE64))).then(
+        (instance) => connect(instance.exports as unknown as Exports, platform),
+      ));
+      const convert = await current;
+      // Another call may have broken it while this one waited.
+      if (started !== current) continue;
+      let answer: Answer;
+      try {
+        answer = convert(filename, contents);
+      } catch (error) {
+        started = undefined;
+        throw error;
+      }
+      if (!answer.fine) throw new Error(answer.text);
+      return answer.text;
+    }
+  };
 }
