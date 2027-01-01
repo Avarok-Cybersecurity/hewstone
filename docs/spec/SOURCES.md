@@ -8,7 +8,7 @@ Written 1 January 2027. Behaviour comes from running the published package on ow
 | Its README.md, package.json and `lib/*.d.ts` | in the npm package | 1 Jan 2027 |
 | HCL native syntax specification (`hclsyntax_spec.md`) | https://github.com/hashicorp/hcl/blob/main/hclsyntax/spec.md, local copy | copy of 1 Jan 2027; available to the author but not opened for this text. Names and precedence follow general knowledge of the public language and the runs |
 | HCL information model and JSON syntax specifications | https://github.com/hashicorp/hcl/blob/main/spec.md, https://github.com/hashicorp/hcl/blob/main/json/spec.md, local copies | as above, not opened |
-| Recorded results of the same package for 61,721 public `.tf` and `.hcl` files | `work/ref-cdktf.jsonl`; only the error messages were counted by shape | 1 Jan 2027 |
+| Recorded results of the same package for 61,721 public `.tf` and `.hcl` files | not in this repository; only the error messages were counted by shape | 1 Jan 2027 |
 
 ## How the rules were found
 
