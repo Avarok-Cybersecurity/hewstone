@@ -9,22 +9,29 @@ import { pathToFileURL } from "node:url";
 import * as hewstone from "@avarok/hewstone";
 
 const { parse, convertFiles } = hewstone;
+const NAMES = ["TFExpressionSyntaxTree", "convertFiles", "getExpressionAst", "getReferencesInExpression", "parse", "wrapTerraformExpression"];
 const NOT_HCL = "1,1-2: Argument or block definition required; An argument or block definition is required here.]";
 
 test("the package is the same however it is loaded", async () => {
   const required = createRequire(import.meta.url)("@avarok/hewstone");
-  assert.deepEqual(Object.keys(hewstone).sort(), ["convertFiles", "parse"]);
-  assert.deepEqual(Object.keys(required).sort(), ["convertFiles", "parse"]);
+  assert.deepEqual(Object.keys(hewstone).sort(), NAMES);
+  assert.deepEqual(Object.keys(required).sort(), NAMES);
   assert.equal(required.parse, parse);
   assert.equal(parse.length, 2);
   assert.equal(convertFiles.length, 1);
+  assert.equal(hewstone.getExpressionAst.length, 2);
+  assert.equal(hewstone.getReferencesInExpression.length, 2);
+  assert.equal(hewstone.wrapTerraformExpression.length, 1);
 });
 
 test("the browser entry gives the same answers", async () => {
   const browser = await import(pathToFileURL(createRequire(import.meta.url).resolve("../../dist/browser.mjs")).href);
-  assert.deepEqual(Object.keys(browser), ["parse"]);
+  assert.deepEqual(Object.keys(browser).sort(), NAMES.filter((name) => name !== "convertFiles"));
   const text = 'a = "é${b}"\nc "d" {\n e = [1, null]\n}\n';
   assert.deepEqual(await browser.parse("t", text), await parse("t", text));
+  const expression = '"é${a.b}" == f(c[0]...)';
+  assert.deepEqual(await browser.getExpressionAst("t", expression), await hewstone.getExpressionAst("t", expression));
+  assert.deepEqual(await browser.getReferencesInExpression("t", "é${a.b}"), [{ value: "a.b", startPosition: 4, endPosition: 7 }]);
   await assert.rejects(browser.parse("t.tf", ")"), { message: `parse config: [t.tf:${NOT_HCL}` });
 });
 

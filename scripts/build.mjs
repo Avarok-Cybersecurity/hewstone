@@ -1,7 +1,7 @@
 // Builds dist/: the WebAssembly module, put into a script as Base64 so that bundlers need no set-up, and the
 // compiled TypeScript. Usage: node scripts/build.mjs
 import { execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -23,12 +23,14 @@ run(process.execPath, [tsc, "-p", "js/tsconfig.json"]);
 // The browser entry is an ES module of its own. The Node.js entry is CommonJS, and the ES module passes its
 // functions on, so that a program that loads both ways has one module.
 run(process.execPath, [tsc, "-p", "js/tsconfig.browser.json"]);
-for (const name of ["browser", "module", "wasm"]) {
-  const source = readFileSync(join(dist, "esm", `${name}.js`), "utf8").replace(/(from "\.\/\w+)"/g, '$1.mjs"');
+for (const name of ["browser", "expressions", "module", "syntax-tree", "wasm", "wrap"]) {
+  const source = readFileSync(join(dist, "esm", `${name}.js`), "utf8").replace(/(from "\.\/[\w-]+)"/g, '$1.mjs"');
   writeFileSync(join(dist, `${name}.mjs`), source);
 }
-renameSync(join(dist, "esm/browser.d.ts"), join(dist, "browser.d.mts"));
+const types = readFileSync(join(dist, "esm/browser.d.ts"), "utf8").replace(/"(\.\/[\w-]+)"/g, '"$1.js"');
+writeFileSync(join(dist, "browser.d.mts"), types);
 rmSync(join(dist, "esm"), { recursive: true });
-writeFileSync(join(dist, "index.mjs"), 'import api from "./index.js";\nexport const { parse, convertFiles } = api;\n');
-writeFileSync(join(dist, "index.d.mts"), 'export { parse, convertFiles } from "./index.js";\n');
+const names = Object.keys(createRequire(import.meta.url)(join(dist, "index.js"))).join(", ");
+writeFileSync(join(dist, "index.mjs"), `import api from "./index.js";\nexport const { ${names} } = api;\n`);
+writeFileSync(join(dist, "index.d.mts"), 'export * from "./index.js";\n');
 console.log(`hewstone.wasm: ${wasm.length} bytes`);

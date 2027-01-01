@@ -61,7 +61,7 @@ for (const [from, to] of ranges("DerivedCoreProperties.txt", { ID_Continue: 1 })
 
 // Visible characters. The numbers are those of `Class` in grapheme.rs. Hangul syllables are computed.
 const classes = { Control: 1, Extend: 2, ZWJ: 3, Regional_Indicator: 4, Prepend: 5, SpacingMark: 6, L: 7, V: 8, T: 9, Extended_Pictographic: 10 };
-const visible = join_([...ranges("GraphemeBreakProperty.txt", classes), ...ranges("emoji-data.txt", classes)].filter(([from]) => from >= 0x80));
+const visible = join_([...ranges("GraphemeBreakProperty.txt", classes), ...ranges("emoji-data.txt", classes)].filter(([, to]) => to >= 0x80).map(([from, to, value]) => [Math.max(from, 0x80), to, value]));
 
 // Normalisation.
 const excluded = new Set(lines("CompositionExclusions.txt").map(hex));

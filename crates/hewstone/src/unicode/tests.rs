@@ -29,6 +29,8 @@ fn what_a_reader_sees_as_one_counts_as_one() {
         ("\u{915}\u{94d}\u{937}\u{93f}", 2),
         ("\u{600}x", 1),
         ("\r\n", 1),
+        ("\u{85}\u{301}", 2),
+        ("\u{fffd}\u{200d}", 2),
     ] {
         assert_eq!(unicode.count_visible(text), count, "{text:?}");
     }

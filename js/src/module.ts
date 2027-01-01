@@ -1,10 +1,12 @@
 // The connection to the WebAssembly module: text in, JSON text or the text of an error out.
 import { WASM_BASE64 } from "./wasm";
 
-interface Exports {
+/** What the module makes of a text. Each takes the lengths of the name and of both, and returns 1 for JSON. */
+export type Work = "convert" | "expression_tree" | "references";
+
+interface Exports extends Record<Work, (name: number, length: number) => number> {
   readonly memory: WebAssembly.Memory;
   input(length: number): number;
-  convert(name: number, length: number): number;
   output(): number;
   output_len(): number;
 }
@@ -25,7 +27,9 @@ interface Answer {
   readonly fine: boolean;
   readonly text: string;
 }
-type Convert = (filename: string, contents: string) => Answer;
+type Run = (work: Work, filename: string, contents: string) => Answer;
+/** Gives a text to the module and returns JSON text, or rejects with the message of the module. */
+export type Ask = (work: Work, filename: string, contents: string) => Promise<string>;
 
 /** What stands for a value that is no text. As contents it is an error, as a name it is only shown. */
 function describe(value: unknown): string {
@@ -34,7 +38,7 @@ function describe(value: unknown): string {
   return typeof value === "number" || typeof value === "boolean" ? `<${typeof value}: ${value}>` : `<${typeof value}>`;
 }
 
-function connect(exports: Exports, platform: Platform): Convert {
+function connect(exports: Exports, platform: Platform): Run {
   /** Writes text at `at` in the input and returns where it ends. Most text is ASCII and fits at once. */
   const write = (text: string, at: number): number => {
     let rest = text;
@@ -49,10 +53,10 @@ function connect(exports: Exports, platform: Platform): Convert {
       room = rest.length * 3;
     }
   };
-  return (filename, contents) => {
+  return (work, filename, contents) => {
     const name = write(describe(filename), 0);
     const length = write(describe(contents), name);
-    const fine = exports.convert(name, length) === 1;
+    const fine = exports[work](name, length) === 1;
     const text = platform.decode(new Uint8Array(exports.memory.buffer, exports.output(), exports.output_len()));
     return { fine, text };
   };
@@ -63,19 +67,19 @@ function connect(exports: Exports, platform: Platform): Convert {
  * of its work (no memory left), what it holds is not to be trusted any more, and the calls after that get a
  * new one.
  */
-export function starter(platform: Platform): (filename: string, contents: string) => Promise<string> {
-  let started: Promise<Convert> | undefined;
-  return async (filename, contents) => {
+export function starter(platform: Platform): Ask {
+  let started: Promise<Run> | undefined;
+  return async (work, filename, contents) => {
     for (;;) {
       const current = (started ??= Promise.resolve(platform.start(platform.fromBase64(WASM_BASE64))).then(
         (instance) => connect(instance.exports as unknown as Exports, platform),
       ));
-      const convert = await current;
+      const run = await current;
       // Another call may have broken it while this one waited.
       if (started !== current) continue;
       let answer: Answer;
       try {
-        answer = convert(filename, contents);
+        answer = run(work, filename, contents);
       } catch (error) {
         started = undefined;
         throw error;
