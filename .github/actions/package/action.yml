@@ -1,0 +1,20 @@
+name: Build and test the npm package
+description: What the release runs before it packs. The release rehearsal in ci.yml runs the same file, so that it cannot pass on a set-up the release does not have.
+
+runs:
+  using: composite
+  steps:
+    - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+      with:
+        targets: wasm32-unknown-unknown
+    - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      with:
+        node-version: 24.22.2
+    - shell: bash
+      run: bash .github/scripts/registry-bootstrap.test.sh .github/scripts/registry-bootstrap.sh
+    - shell: bash
+      run: npm ci --ignore-scripts
+    - shell: bash
+      run: npm run build
+    - shell: bash
+      run: npm test

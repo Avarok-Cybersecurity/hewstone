@@ -47,11 +47,7 @@ jobs:
           [ "$cargo" = "$pkg" ] || { echo "::error::Cargo.toml ${cargo} is not package.json ${pkg}"; exit 1; }
           [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" = "v${pkg}" ] || { echo "::error::tag ${GITHUB_REF_NAME} does not match package.json ${pkg}"; exit 1; }
           echo "version=${pkg}" >> "$GITHUB_OUTPUT"
-      - run: bash .github/scripts/registry-bootstrap.test.sh .github/scripts/registry-bootstrap.sh
-      - run: rustup toolchain install
-      - run: npm ci --ignore-scripts
-      - run: npm run build
-      - run: npm test
+      - uses: ./.github/actions/package
       - run: mkdir -p "$RUNNER_TEMP/package" && npm pack --pack-destination "$RUNNER_TEMP/package"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
