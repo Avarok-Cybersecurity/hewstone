@@ -40,10 +40,10 @@ value = "48,970"
 [[stats]]
 label = "faster than @cdktf/hcl2json 0.21.0"
 sub = "{ours} vs {theirs} ms · load it and convert three AWS modules, 268 files"
-from = { file = "bench/results/2027-01-01-amd-epyc-7763-64-core-processor.jsonl", key = "package", where = { group = "modules" }, metric = "once_ms", ours = "hewstone", theirs = "cdktf", better = "lower" }
+from = { file = "bench/results/2027-01-01-amd-epyc-9v45-96-core-processor.jsonl", key = "package", where = { group = "modules" }, metric = "once_ms", ours = "hewstone", theirs = "cdktf", better = "lower" }
 
 [bench]
-file = "bench/results/2027-01-01-amd-epyc-7763-64-core-processor.jsonl"
+file = "bench/results/2027-01-01-amd-epyc-9v45-96-core-processor.jsonl"
 key = "package"
 where = { group = "one file" }
 metric = "once_ms"
