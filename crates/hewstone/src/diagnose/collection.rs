@@ -1,197 +1,150 @@
-//! Arrays, objects, `for` expressions and calls.
+//! Arrays and objects.
 
 use super::{
+    steps::{Frame, Turn},
     token::{Kind, Token},
-    Diagnostic, Flow, Parser, Span,
+    Flow, Parser,
 };
+use crate::tree::{Id, Kind as NodeKind, NO_NODE};
+use alloc::vec::Vec;
 
-const FOR: &str = "Invalid 'for' expression";
 const SEPARATOR: &str = "Missing key/value separator";
 
-impl Parser<'_> {
-    pub(super) fn array(&mut self, open: Token) -> Flow {
-        if self.word("for") {
-            return self.for_expression(Kind::CloseBracket);
-        }
-        loop {
-            if self.accept(Kind::CloseBracket).is_some() {
-                return Flow::Go;
-            }
-            if self.expression() == Flow::Leave {
-                self.skip_past(Kind::CloseBracket);
-                return Flow::Leave;
-            }
-            let next = self.peek();
-            match next.kind {
-                Kind::Comma => {
-                    self.take();
-                    continue;
-                }
-                Kind::CloseBracket => continue,
-                _ => {}
-            }
-            let flow = if next.kind == Kind::End {
-                self.first_error(open.span(), "Unterminated tuple constructor expression", "There is no corresponding closing bracket before the end of the file. This may be caused by incorrect bracket nesting elsewhere in this file.")
-            } else {
-                self.first_error(
-                    next.span(),
-                    "Missing item separator",
-                    "Expected a comma to mark the beginning of the next item.",
-                )
-            };
-            self.skip_past(Kind::CloseBracket);
-            return flow;
-        }
+/// An array that is being read.
+pub struct Array {
+    open: Token,
+    items: Vec<Id>,
+}
+
+/// An object that is being read, with its keys and values in turn.
+pub struct Object {
+    open: Token,
+    items: Vec<Id>,
+}
+
+impl<'a> Parser<'a> {
+    /// A message that stands for the whole construct, which is left.
+    fn no_collection(
+        &mut self,
+        token: Token,
+        summary: &'static str,
+        detail: &'static str,
+    ) -> Turn<'a> {
+        Turn::Value(self.first_error(token.span(), summary, detail), NO_NODE)
     }
 
-    pub(super) fn object(&mut self, open: Token) -> Flow {
-        if self.word("for") {
-            return self.for_expression(Kind::CloseBrace);
-        }
-        self.free = false;
-        loop {
-            while self.accept(Kind::Newline).is_some() {}
-            if self.accept(Kind::CloseBrace).is_some() {
-                return Flow::Go;
-            }
-            if self.expression() == Flow::Leave {
-                self.skip_past(Kind::CloseBrace);
-                return Flow::Leave;
-            }
-            let next = self.peek();
-            let wrong = match next.kind {
-                Kind::Equals | Kind::Colon => None,
-                Kind::Newline | Kind::Comma => Some(("Missing attribute value", "Expected an attribute value, introduced by an equals sign (\"=\").")),
-                Kind::Name => Some((SEPARATOR, "Expected an equals sign (\"=\") to mark the beginning of the attribute value. If you intended to given an attribute name containing periods or spaces, write the name in quotes to create a string literal.")),
-                Kind::End => return self.unterminated_object(open),
-                _ => Some((SEPARATOR, "Expected an equals sign (\"=\") to mark the beginning of the attribute value.")),
-            };
-            if let Some((summary, detail)) = wrong {
-                let flow = self.first_error(next.span(), summary, detail);
-                self.skip_past(Kind::CloseBrace);
-                return flow;
-            }
-            self.take();
-            if self.expression() == Flow::Leave {
-                self.skip_past(Kind::CloseBrace);
-                return Flow::Leave;
-            }
-            let next = self.peek();
-            match next.kind {
-                Kind::Newline | Kind::Comma => {
-                    self.take();
-                }
-                Kind::CloseBrace => {}
-                Kind::End => return self.unterminated_object(open),
-                _ => {
-                    let flow = self.first_error(
-                        next.span(),
-                        "Missing attribute separator",
-                        "Expected a newline or comma to mark the beginning of the next attribute.",
-                    );
-                    self.skip_past(Kind::CloseBrace);
-                    return flow;
-                }
-            }
-        }
-    }
-
-    fn unterminated_object(&mut self, open: Token) -> Flow {
-        self.first_error(open.span(), "Unterminated object constructor expression", "There is no corresponding closing brace before the end of the file. This may be caused by incorrect brace nesting elsewhere in this file.")
-    }
-
-    /// After the word `for`, up to and with the closing token.
-    fn for_expression(&mut self, close: Kind) -> Flow {
+    pub(super) fn array(&mut self, open: Token) -> Turn<'a> {
         self.free = true;
-        let flow = self.for_parts(close);
-        if flow == Flow::Leave {
-            self.skip_past(close);
+        if self.word("for") {
+            return self.for_expression(open, Kind::CloseBracket);
         }
-        flow
+        self.next_item(Array { open, items: Vec::new() })
     }
 
-    fn for_parts(&mut self, close: Kind) -> Flow {
-        let object = close == Kind::CloseBrace;
-        let mut wrong = [
-            "For expression requires variable name after 'for'.",
-            "For expression requires value variable name after comma.",
-        ]
-        .into_iter();
-        while let Some(detail) = wrong.next() {
-            if self.accept(Kind::Name).is_none() {
-                return self.for_error(detail, close);
-            }
-            if wrong.len() > 0 && self.accept(Kind::Comma).is_none() {
-                break;
-            }
-        }
-        if !self.word("in") {
-            return self.for_error(
-                "For expression requires the 'in' keyword after its name declarations.",
-                close,
-            );
-        }
-        if self.expression() == Flow::Leave {
-            return Flow::Leave;
-        }
-        if self.accept(Kind::Colon).is_none() {
-            return self.for_error(
-                "For expression requires a colon after the collection expression.",
-                close,
-            );
-        }
-        // A value is read even if its key was wrong.
-        let first = self.spanned();
-        let value = self.accept(Kind::Arrow).map(|_| self.spanned());
-        let (Some(first), None | Some(Some(_))) = (first, value) else { return Flow::Leave };
-        let group = self.accept(Kind::Ellipsis);
-        if self.word("if") && self.expression() == Flow::Leave {
-            return Flow::Leave;
-        }
-        let flow = if self.accept(close).is_some() {
-            Flow::Go
-        } else {
-            self.for_error("Extra characters after the end of the 'for' expression.", close)
+    fn next_item(&mut self, array: Array) -> Turn<'a> {
+        let Some(close) = self.accept(Kind::CloseBracket) else {
+            return Turn::Ask(Frame::Array(array));
         };
-        match (object, value, group) {
-            (false, value, group) => {
-                if value.is_some() {
-                    self.note(Diagnostic::new(
-                        first,
-                        FOR,
-                        "Key expression is not valid when building a tuple.",
-                    ));
-                }
-                if let Some(group) = group {
-                    self.note(Diagnostic::new(
-                        group.span(),
-                        FOR,
-                        "Grouping ellipsis (...) cannot be used when building a tuple.",
-                    ));
-                }
-            }
-            (true, None, _) => self.note(Diagnostic::new(
-                first,
-                FOR,
-                "Key expression is required when building an object.",
-            )),
-            (true, Some(_), _) => {}
+        let Array { open, items } = array;
+        let node = self.nodes.add(NodeKind::Tuple, (open.from, close.to), open.span(), items);
+        Turn::Value(Flow::Go, node)
+    }
+
+    pub(super) fn after_item(&mut self, mut array: Array, flow: Flow, node: Id) -> Turn<'a> {
+        if flow == Flow::Leave {
+            self.skip_past(Kind::CloseBracket);
+            return Turn::LEAVE;
         }
-        flow
-    }
-
-    /// Reads an expression and says where it is.
-    fn spanned(&mut self) -> Option<Span> {
-        let from = self.peek().from;
-        (self.expression() == Flow::Go).then_some((from, self.value_end))
-    }
-
-    fn for_error(&mut self, detail: &'static str, close: Kind) -> Flow {
+        array.items.push(node);
         let next = self.peek();
-        let flow = self.first_error(next.span(), FOR, detail);
-        if flow == Flow::Go {
-            self.skip_past(close);
+        let turn = match next.kind {
+            Kind::Comma => {
+                self.take();
+                return self.next_item(array);
+            }
+            Kind::CloseBracket => return self.next_item(array),
+            Kind::End => self.no_collection(array.open, "Unterminated tuple constructor expression", "There is no corresponding closing bracket before the end of the file. This may be caused by incorrect bracket nesting elsewhere in this file."),
+            _ => self.no_collection(
+                next,
+                "Missing item separator",
+                "Expected a comma to mark the beginning of the next item.",
+            ),
+        };
+        self.skip_past(Kind::CloseBracket);
+        turn
+    }
+
+    pub(super) fn object(&mut self, open: Token) -> Turn<'a> {
+        self.free = true;
+        if self.word("for") {
+            return self.for_expression(open, Kind::CloseBrace);
         }
-        flow
+        self.next_key(Object { open, items: Vec::new() })
+    }
+
+    fn next_key(&mut self, object: Object) -> Turn<'a> {
+        self.free = false;
+        while self.accept(Kind::Newline).is_some() {}
+        let Some(close) = self.accept(Kind::CloseBrace) else {
+            return Turn::Ask(Frame::Object(object));
+        };
+        let Object { open, items } = object;
+        let node = self.nodes.add(NodeKind::Object, (open.from, close.to), open.span(), items);
+        Turn::Value(Flow::Go, node)
+    }
+
+    pub(super) fn after_object_part(
+        &mut self,
+        mut object: Object,
+        flow: Flow,
+        node: Id,
+    ) -> Turn<'a> {
+        if flow == Flow::Leave {
+            self.skip_past(Kind::CloseBrace);
+            return Turn::LEAVE;
+        }
+        let next = self.peek();
+        if object.items.len() % 2 == 1 {
+            object.items.push(node);
+            return self.after_object_value(object, next);
+        }
+        let (summary, detail) = match next.kind {
+            Kind::Equals | Kind::Colon => {
+                self.take();
+                object.items.push(self.nodes.key(node));
+                return Turn::Ask(Frame::Object(object));
+            }
+            Kind::Newline | Kind::Comma => ("Missing attribute value", "Expected an attribute value, introduced by an equals sign (\"=\")."),
+            Kind::Name => (SEPARATOR, "Expected an equals sign (\"=\") to mark the beginning of the attribute value. If you intended to given an attribute name containing periods or spaces, write the name in quotes to create a string literal."),
+            Kind::End => return self.unterminated_object(object.open),
+            _ => (SEPARATOR, "Expected an equals sign (\"=\") to mark the beginning of the attribute value."),
+        };
+        let turn = self.no_collection(next, summary, detail);
+        self.skip_past(Kind::CloseBrace);
+        turn
+    }
+
+    fn after_object_value(&mut self, object: Object, next: Token) -> Turn<'a> {
+        match next.kind {
+            Kind::Newline | Kind::Comma => {
+                self.take();
+            }
+            Kind::CloseBrace => {}
+            Kind::End => return self.unterminated_object(object.open),
+            _ => {
+                let turn = self.no_collection(
+                    next,
+                    "Missing attribute separator",
+                    "Expected a newline or comma to mark the beginning of the next attribute.",
+                );
+                self.skip_past(Kind::CloseBrace);
+                return turn;
+            }
+        }
+        self.next_key(object)
+    }
+
+    fn unterminated_object(&mut self, open: Token) -> Turn<'a> {
+        self.no_collection(open, "Unterminated object constructor expression", "There is no corresponding closing brace before the end of the file. This may be caused by incorrect brace nesting elsewhere in this file.")
     }
 }

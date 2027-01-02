@@ -18,6 +18,8 @@ Notation: F is the filename argument. `q` in examples is a line that gives a vis
 
 - One column per grapheme cluster (UAX 29, extended, without the Indic conjunct rule): `\u00e9` 1, `e\u0301` 1, each CJK character 1 (not 2),
   an emoji 1, ZWJ family 1, each flag 1, skin tone emoji 1, Hangul jamo L+V 1, U+0E33 1, U+200B 1, `\u0915\u094d\u0937` 2. Clusters are counted inside each token.
+- Not as in UAX 29: no new cluster begins with a pictograph after a flag or a Hangul syllable and a joiner; U+FFFD never joins with what is before or after it.
+- In a string escape sequences count on their own, so a mark after a wrong one is a column (`"\e\u0301\E"`, with the mark itself => 2-4, 5-7).
 - A tab is 1 column. U+0000 is 1. A leading BOM is 0.
 - Only `\n` and `\r\n` start a new line, also in comments and strings. A lone CR and U+2028 are 1 column each.
 

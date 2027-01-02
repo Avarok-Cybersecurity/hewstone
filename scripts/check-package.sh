@@ -23,7 +23,11 @@ parse("main.tf", require("node:fs").readFileSync("main.tf", "utf8")).then(async 
 JS
 cat > use.mjs <<'JS'
 import { readFileSync } from "node:fs";
-import { parse } from "@avarok/hewstone";
+import { getExpressionAst, getReferencesInExpression, parse, TFExpressionSyntaxTree, wrapTerraformExpression } from "@avarok/hewstone";
+const [found] = await getReferencesInExpression("main.tf", "${var.d}");
+const tree = await getExpressionAst("main.tf", found.value);
+if (!TFExpressionSyntaxTree.isScopeTraversalExpression(tree)) throw new Error("another tree");
+if (wrapTerraformExpression(found.value).wrap !== '"var.d"') throw new Error("wrapped in another way");
 console.log(JSON.stringify(await parse("main.tf", readFileSync("main.tf", "utf8"))));
 JS
 for script in use.cjs use.mjs; do
@@ -31,7 +35,20 @@ for script in use.cjs use.mjs; do
 done
 got=$(node --conditions=browser use.mjs); [ "$got" = "$expected" ] || { echo "::error::the browser entry prints ${got}"; exit 1; }
 
-printf 'import { parse, convertFiles } from "@avarok/hewstone";\nexport const a: Promise<Record<string, unknown>> = parse("a.tf", "");\nexport const b = convertFiles(".");\n' > use.mts
+cat > both.mts <<'TS'
+import { getExpressionAst, getReferencesInExpression, parse, TFExpressionSyntaxTree, wrapTerraformExpression } from "@avarok/hewstone";
+import type { Reference } from "@avarok/hewstone";
+export const a: Promise<Record<string, unknown>> = parse("a.tf", "");
+export const references: Promise<Reference[]> = getReferencesInExpression("a.tf", "");
+export const offset: number = wrapTerraformExpression("a").wrapOffset;
+export async function name(): Promise<string | undefined> {
+  const tree = await getExpressionAst("a.tf", "f()");
+  return tree && TFExpressionSyntaxTree.isFunctionCallExpression(tree) ? tree.meta.name : undefined;
+}
+TS
+{ cat both.mts; printf 'import { convertFiles } from "@avarok/hewstone";\nexport const b = convertFiles(".");\n'; } > use.mts
 cp use.mts use.cts
-"$root/node_modules/.bin/tsc" --noEmit --strict --module NodeNext --moduleResolution NodeNext --target ES2022 --skipLibCheck false use.mts use.cts
+check=("$root/node_modules/.bin/tsc" --noEmit --strict --module NodeNext --moduleResolution NodeNext --target ES2022 --skipLibCheck false)
+"${check[@]}" use.mts use.cts
+"${check[@]}" --customConditions browser both.mts
 echo "package: 1 installed, $(wc -c < "$work/$tarball" | tr -d ' ') bytes packed, loads as CommonJS, ES module and in browsers"

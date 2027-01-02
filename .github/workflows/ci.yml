@@ -135,6 +135,8 @@ jobs:
       - run: node compat/fetch.mjs "$RUNNER_TEMP/corpus"
       - run: node compat/compare.mjs "$RUNNER_TEMP/corpus"
       - run: node compat/mutate.mjs 40000 1
+      - run: node compat/short.mjs 4
+      - run: node compat/functions/compare.mjs "$RUNNER_TEMP/corpus" 100000 1
 
   fuzz:
     name: fuzz
@@ -149,6 +151,7 @@ jobs:
       - run: cargo install cargo-fuzz --version 0.13.2 --locked
       - run: node fuzz/seeds.mjs
       - run: cargo +nightly fuzz run json -- -max_total_time=180 -rss_limit_mb=1024
+      - run: cargo +nightly fuzz run expression -- -max_total_time=180 -rss_limit_mb=1024
 
   release-rehearsal:
     name: release rehearsal

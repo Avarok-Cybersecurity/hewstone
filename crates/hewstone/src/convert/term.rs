@@ -1,84 +1,83 @@
 //! Terms: what stands between operators.
 
 use super::{
-    expression::{Form, Read, Want},
+    expression::{Expression, Form, Read, Want},
+    steps::{Frame, Turn},
     Converter, Step, Stop,
 };
 
-impl Converter<'_> {
-    /// A term with everything that follows it: elements, members and all members.
-    pub(super) fn term(&mut self, want: Want) -> Step<Read> {
-        let mark = self.mark();
-        let mut read = self.primary(want)?;
-        // After `.*` only members can follow, up to the next bracket.
-        let mut members_only = false;
+impl<'a> Converter<'a> {
+    /// Everything that follows a term: elements, members and all members.
+    pub(super) fn after_term(&mut self, now: &mut Expression, mut read: Read) -> Step<Turn<'a>> {
         loop {
             self.space()?;
             let fixed = match self.peek() {
-                b'.' if self.byte(self.at + 1) != b'.' => {
-                    self.at += 1;
-                    self.space()?;
-                    if self.peek() == b'*' && !members_only {
-                        self.at += 1;
-                        members_only = true;
-                        false
-                    } else if self.peek().is_ascii_digit() {
-                        let from = self.at;
-                        self.number()?;
-                        if self.source[from..self.at].contains(&b'.') {
-                            return Err(Stop::Invalid);
-                        }
-                        true
-                    } else {
-                        self.name().ok_or(Stop::Invalid)?;
-                        true
-                    }
-                }
+                b'.' if self.byte(self.at + 1) != b'.' => self.member(now)?,
                 b'[' => {
-                    members_only = false;
+                    now.members_only = false;
                     self.at += 1;
-                    self.element()?
+                    if !self.all_elements()? {
+                        self.cut(now.mark);
+                        self.free = true;
+                        return Ok(Turn::Ask(Frame::Element(read), Want::Nothing));
+                    }
+                    false
                 }
-                _ => return Ok(read),
+                _ => return self.after_operand(now, read),
             };
-            self.cut(mark);
-            let form = if fixed && matches!(read.form, Form::Name | Form::Path) {
-                Form::Path
-            } else {
-                Form::Other
-            };
-            read = Read::new(form, read.from, self.at);
+            self.cut(now.mark);
+            read = read.with_step(fixed, self.at);
         }
     }
 
-    /// What is in the brackets after a term, with the closing one. Whether it is a literal.
-    fn element(&mut self) -> Step<bool> {
-        // `[*]` stands on one line.
-        self.with_lines(false, Self::space)?;
-        if self.peek() == b'*' {
+    /// A member from its dot on. Whether it is a fixed one.
+    fn member(&mut self, now: &mut Expression) -> Step<bool> {
+        self.at += 1;
+        self.space()?;
+        if self.peek() == b'*' && !now.members_only {
             self.at += 1;
-            self.with_lines(false, Self::space)?;
-            self.expect(b']')?;
+            now.members_only = true;
             return Ok(false);
         }
-        let key = self.with_lines(true, |converter| converter.expression(Want::Nothing))?;
-        self.expect(b']')?;
-        Ok(matches!(key.form, Form::Number | Form::Word | Form::Plain(_)))
+        if !self.peek().is_ascii_digit() {
+            return self.name().map(|_| true).ok_or(Stop::Invalid);
+        }
+        let from = self.at;
+        self.number()?;
+        if self.source[from..self.at].contains(&b'.') {
+            return Err(Stop::Invalid);
+        }
+        Ok(true)
     }
 
-    fn primary(&mut self, want: Want) -> Step<Read> {
+    /// Takes `*]` if that is what follows an opening bracket. Line ends count here as they do around the brackets.
+    fn all_elements(&mut self) -> Step<bool> {
+        let before = self.at;
+        self.space()?;
+        let star = self.peek() == b'*';
+        if star {
+            self.at += 1;
+            self.space()?;
+            self.expect(b']')?;
+        } else {
+            self.at = before;
+        }
+        Ok(star)
+    }
+
+    /// A term, or its beginning if there are expressions inside it.
+    pub(super) fn primary(&mut self, want: Want) -> Step<Turn<'a>> {
         let from = self.at;
         let form = match self.peek() {
             b'"' => return self.quoted(want),
-            b'<' if self.byte(from + 1) == b'<' => self.heredoc(want)?,
+            b'<' if self.byte(from + 1) == b'<' => return self.heredoc(want),
             b'(' => {
                 self.at += 1;
-                self.with_lines(true, |converter| converter.expression(Want::Nothing))?;
-                self.expect(b')')?;
-                Form::Other
+                self.free = true;
+                return Ok(Turn::Ask(Frame::Parentheses(from), Want::Nothing));
             }
-            b'[' => self.array(want)?,
-            b'{' => self.object(want)?,
+            b'[' => return self.array(want),
+            b'{' => return self.object(want),
             b'0'..=b'9' => {
                 self.number()?;
                 Form::Number
@@ -86,21 +85,16 @@ impl Converter<'_> {
             _ => {
                 let (from, to) = self.name().ok_or(Stop::Invalid)?;
                 self.space()?;
-                match self.peek() {
-                    b'(' => self.call()?,
-                    b':' if self.byte(self.at + 1) == b':' => self.call()?,
-                    _ => {
-                        self.at = to;
-                        let word = matches!(&self.source[from..to], b"true" | b"false" | b"null");
-                        if word {
-                            Form::Word
-                        } else {
-                            Form::Name
-                        }
-                    }
+                if self.peek() == b'(' || self.source[self.at..].starts_with(b"::") {
+                    return self.call(from);
+                }
+                self.at = to;
+                match &self.source[from..to] {
+                    b"true" | b"false" | b"null" => Form::Word,
+                    _ => Form::Name,
                 }
             }
         };
-        Ok(Read::new(form, from, self.at))
+        Ok(Turn::Term(Read::new(form, from, self.at)))
     }
 }

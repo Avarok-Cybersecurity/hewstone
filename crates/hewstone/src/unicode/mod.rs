@@ -33,6 +33,15 @@ impl Unicode {
         grapheme::count(self.visible(), text)
     }
 
+    /// The length of the first visible characters of a text.
+    pub fn visible_length(&self, text: &str, number: usize) -> usize {
+        // The character after them belongs to the last one if it is a mark.
+        if text.as_bytes().get(..=number).is_some_and(<[u8]>::is_ascii) {
+            return number;
+        }
+        grapheme::length(self.visible(), text, number)
+    }
+
     /// Appends the text in the normal form NFC.
     pub fn normalize(&self, text: &str, out: &mut alloc::string::String) {
         if text.chars().all(|character| character < normalize::FIRST_AFFECTED) {

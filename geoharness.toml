@@ -77,7 +77,7 @@ mainSelector = "main"
 cloudflareWebAnalytics = true
 
 [llms]
-summary = "hewstone converts Terraform and other HCL2 files to JSON in Node.js and browsers, with the names, types, JSON and error messages of parse and convertFiles of @cdktf/hcl2json 0.21.0, whose repository is archived. Rust in WebAssembly, no dependencies. The functions for single expressions are not there. MIT OR Apache-2.0."
+summary = "hewstone converts Terraform and other HCL2 files to JSON in Node.js and browsers, and gives the syntax tree and the references of an expression. It has the function names, types, results and error messages of @cdktf/hcl2json 0.21.0, whose repository is archived. Rust in WebAssembly, no dependencies. MIT OR Apache-2.0."
 
 [[llms.sections]]
 title = "Project"

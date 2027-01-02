@@ -2,7 +2,7 @@
 
 use super::{
     lexer::{Lexer, Mode},
-    signs::sign_length,
+    signs::{heredoc_sign_length, sign_length},
     token::Kind,
 };
 use crate::convert::heredoc::marker_line;
@@ -68,10 +68,12 @@ impl<'a> Lexer<'a> {
         if self.sequence() {
             return;
         }
-        let mut length = sign_length(rest);
+        let mut length = heredoc_sign_length(rest);
         let ended = loop {
             match rest[length..] {
-                _ if length > 0 && matches!(rest[0], b'$' | b'%') => break false,
+                _ if length > 0 && matches!(rest[0], b'$' | b'%') => {
+                    break rest[length - 1] == b'\n';
+                }
                 [] => break false,
                 [b'\n', ..] => {
                     length += 1;

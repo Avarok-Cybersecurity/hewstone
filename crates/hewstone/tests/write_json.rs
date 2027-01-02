@@ -1,6 +1,6 @@
 //! What the recorded cases in `js/test` cannot show: how the library itself behaves.
 
-use hewstone::{write_json, MAX_DEPTH};
+use hewstone::{write_expression_tree, write_json, write_references, MAX_DEPTH};
 
 fn json(text: &str) -> Result<String, String> {
     let mut out = Vec::new();
@@ -24,22 +24,32 @@ fn it_adds_to_what_is_there() {
     assert_eq!(out, br#"before {"a":2,"b":1,"c":[{}]}"#);
 }
 
-/// Without optimisation a level takes more of the stack than the 2 MB of a test thread allow.
-fn with_stack(work: fn()) {
-    std::thread::Builder::new().stack_size(64 << 20).spawn(work).unwrap().join().unwrap();
+#[test]
+fn depth_has_a_limit_that_is_the_same_for_every_kind_of_nesting() {
+    for (open, close) in [("[", "]"), ("(", ")"), ("{a = ", "}"), ("\"x${", "}\""), ("f(", ")")] {
+        let text = |depth| format!("{}1{}", open.repeat(depth), close.repeat(depth));
+        let file = |depth| format!("a = {}", text(depth));
+        assert!(json(&file(MAX_DEPTH)).is_ok(), "{open}");
+        for depth in [MAX_DEPTH + 1, MAX_DEPTH * 50] {
+            let error = json(&file(depth)).unwrap_err();
+            assert!(error.contains("Nested more than 5000 levels deep."), "{open}: {error}");
+            let error = write_references(&text(depth), &mut Vec::new()).unwrap_err();
+            assert!(error.message("t").contains("Nested more than 5000"), "{open}: {error}");
+        }
+        assert!(write_references(&text(MAX_DEPTH), &mut Vec::new()).is_ok(), "{open}");
+    }
 }
 
 #[test]
-fn depth_has_a_limit_that_is_the_same_for_every_kind_of_nesting() {
-    with_stack(|| {
-        for (open, close) in [("[", "]"), ("(", ")"), ("{a = ", "}"), ("\"${", "}\""), ("f(", ")")]
-        {
-            let text = |depth| format!("a = {}1{}", open.repeat(depth), close.repeat(depth));
-            assert!(json(&text(MAX_DEPTH / 2 - 1)).is_ok(), "{open}");
-            let error = json(&text(MAX_DEPTH * 50)).unwrap_err();
-            assert!(error.contains("Nested more than 300 levels deep."), "{open}: {error}");
-        }
-    });
+fn trees_and_references_are_added_to_what_is_there() {
+    let mut out = b"before ".to_vec();
+    write_references("a.b + c[0]", &mut out).unwrap();
+    let references = r#"before [{"value":"a.b","startPosition":0,"endPosition":3},{"value":"c.0","startPosition":6,"endPosition":10}]"#;
+    assert_eq!(String::from_utf8(out).unwrap(), references);
+    let mut out = b"before ".to_vec();
+    write_expression_tree("1", &mut out).unwrap();
+    let tree = r#"before {"children":[],"type":"literalValue","meta":{"type":"number","value":"1"},"range":{"start":{"line":0,"column":0,"byte":0},"end":{"line":0,"column":1,"byte":1}}}"#;
+    assert_eq!(String::from_utf8(out).unwrap(), tree);
 }
 
 #[test]

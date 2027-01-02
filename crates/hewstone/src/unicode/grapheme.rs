@@ -22,11 +22,22 @@ enum Class {
     Pictograph,
 }
 
+impl Class {
+    fn may_join(self) -> bool {
+        matches!(
+            self,
+            Self::Pictograph | Self::Regional | Self::L | Self::V | Self::T | Self::Lv | Self::Lvt
+        )
+    }
+}
+
 fn class(ranges: &Ranges, character: char) -> Class {
     match character {
         '\r' => return Class::Cr,
         '\n' => return Class::Lf,
         '\0'..='\x1f' | '\x7f' => return Class::Control,
+        // The original takes this one for a sign of broken text.
+        '\u{fffd}' => return Class::Control,
         ' '..='~' => return Class::Other,
         '\u{ac00}'..='\u{d7a3}' => {
             let first = (u32::from(character) - 0xac00) % 28 == 0;
@@ -54,17 +65,14 @@ struct State {
     last: Class,
     /// An unpaired regional indicator is the last character.
     odd_flag: bool,
-    /// A pictograph, then any Extend, then maybe a joiner.
+    /// A pictograph, then any Extend, then maybe a joiner. Here a flag and a Hangul syllable count as one too:
+    /// UAX #29 begins a new cluster with a pictograph after them and a joiner, the original does not.
     pictograph: bool,
 }
 
 impl State {
     fn new(first: Class) -> Self {
-        Self {
-            last: first,
-            odd_flag: first == Class::Regional,
-            pictograph: first == Class::Pictograph,
-        }
+        Self { last: first, odd_flag: first == Class::Regional, pictograph: first.may_join() }
     }
 
     /// Takes the next character, and says whether a new cluster begins with it.
@@ -79,7 +87,7 @@ impl State {
             (Regional, Regional) => self.odd_flag,
             _ => false,
         };
-        self.pictograph = next == Pictograph || (self.pictograph && matches!(next, Extend | Zwj));
+        self.pictograph = next.may_join() || (self.pictograph && matches!(next, Extend | Zwj));
         self.odd_flag = next == Regional && !(joined && self.last == Regional);
         self.last = next;
         !joined
@@ -91,4 +99,13 @@ pub fn count(ranges: &Ranges, text: &str) -> usize {
     let Some(first) = characters.next() else { return 0 };
     let mut state = State::new(first);
     1 + characters.filter(|next| state.breaks(*next)).count()
+}
+
+/// The length of the first `number` clusters of a text.
+pub fn length(ranges: &Ranges, text: &str, number: usize) -> usize {
+    let mut characters = text.char_indices().map(|(at, next)| (at, class(ranges, next)));
+    let Some((_, first)) = characters.next().filter(|_| number > 0) else { return 0 };
+    let mut state = State::new(first);
+    let next = characters.filter(|(_, next)| state.breaks(*next)).nth(number - 1);
+    next.map_or(text.len(), |(at, _)| at)
 }

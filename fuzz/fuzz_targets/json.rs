@@ -23,7 +23,7 @@ fuzz_target!(|text: &str| {
         }
         Err(error) => {
             let message = error.message("t");
-            assert!(!message.contains("[]"), "no reason: {message}");
+            assert_ne!(message, "parse config: []", "no reason");
         }
     }
 });

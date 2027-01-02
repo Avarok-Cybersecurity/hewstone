@@ -4,17 +4,18 @@ If you use CDK Terrain: no. Take [@cdktn/hcl2json](https://www.npmjs.com/package
 the people who continue CDK for Terraform. It has HashiCorp's own parser inside, and it gives exactly the same JSON: I compared both on
 61,721 files.
 
-If you want to work on expressions, or need a syntax tree with positions, look at that fork too, or at
-[@arkwarden/hcl-parser](https://www.npmjs.com/package/@arkwarden/hcl-parser), a young parser in Rust under the Apache licence.
+If you need a syntax tree of whole files with positions, look at
+[@arkwarden/hcl-parser](https://www.npmjs.com/package/@arkwarden/hcl-parser), a young parser in Rust under the Apache licence. The original
+and hewstone give trees of single expressions only.
 
-hewstone is for everyone else who turns Terraform files into JSON: scanners, dependency checkers, documentation tools.
+hewstone is for everyone else who turns Terraform files into JSON or looks for references in them: scanners, dependency checkers, documentation tools.
 
 Nobody maintains the original any more. Its repository, [hashicorp/terraform-cdk](https://github.com/hashicorp/terraform-cdk), was archived on
 10 December 2025. That doesn't break anything today. npm still counted about 7 million downloads in December 2026, and a package like this
 can work for years. But the next security notice for one of the parts inside will find nobody who makes a release.
 
 And there are parts inside: [4 npm packages](DEPENDENCIES.md) and 7 Go modules in a WebAssembly file of 6.5 MB. hewstone has none. Its
-module is 219 KB. That is also why the first answer comes sooner and why it takes less memory; the
+module is 300 KB. That is also why the first answer comes sooner and why it takes less memory; the
 [benchmark tables](../README.md#benchmarks) have the numbers, next to the fork and two other parsers.
 
 ```diff
@@ -37,12 +38,15 @@ notice the difference in a command that starts, reads a few files and ends, in a
 If you have none of these, speed is no reason.
 
 **"It's version 0.1, and HCL has odd corners."** It has. Comparisons are my answer. Both packages convert every file of 700 public
-repositories on every change, and give the same JSON for each valid one and the same message for each invalid one. 2,278 recorded cases and
+repositories on every change, and give the same JSON for each valid one and the same message for each invalid one. 2,307 recorded cases and
 random changes of them come on top. The differences that are left are [written down](COMPAT.md). Going back is the same two lines.
 
 **"HashiCorp's parser defines the language. Yours only follows."** True. New syntax will be there first. HCL2 itself has changed little in the last years, but if being first matters to you, the fork is right.
 
-**"I use getExpressionAst."** Then stay. The three functions for single expressions are missing here.
+**"I use getExpressionAst."** It is here, with the same trees, types and type guards, and so are `getReferencesInExpression` and
+`wrapTerraformExpression`. They are the youngest part. I compared them with the original on 743,601 texts from public files, on every
+short text over two small alphabets and on random changes, and found no difference that is not written down. If your program depends on details of the tree,
+run your own tests before you change.
 
 **"Another package from a stranger is a supply-chain risk."** A fair worry. There is one package to look at instead of five, and no
 code from anybody else in it. npm shows from which commit it was built.
@@ -59,9 +63,9 @@ fixes belong there.
 
 ## So, should you?
 
-- You only call `parse` or `convertFiles`: try it, and keep it if your own tests agree.
+- You call these functions from a tool of your own: try it, and keep it if your own tests agree.
 - You are on the archived package and want to change as little as possible: the fork is the smallest step.
-- You use CDK Terrain or the functions for expressions: the fork.
+- You use CDK Terrain: the fork.
 
 The original's licence, the MPL-2.0, is a mild one and no reason to leave. hewstone is MIT or Apache-2.0.
 

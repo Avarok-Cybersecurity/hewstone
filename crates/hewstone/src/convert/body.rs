@@ -21,48 +21,70 @@ struct Failures {
     attribute: Option<Failure>,
 }
 
+/// A body that is being read: what was there before it in `out`, `items`, `path` and `raw`.
+struct Body {
+    open: usize,
+    first: usize,
+    path: usize,
+    raw: usize,
+    failures: Failures,
+    /// Of the block inside it that is read now: its keys in `path`, and where it begins in `out`.
+    block: ((usize, usize), usize),
+}
+
 impl Converter<'_> {
     pub(super) fn file(&mut self) -> Step<()> {
         if self.text.starts_with('\u{feff}') {
             self.at = '\u{feff}'.len_utf8();
         }
-        self.body()?;
+        let mut outer = Vec::new();
+        let mut body = self.begin_body();
+        loop {
+            self.with_lines(true, Self::space)?;
+            if self.at < self.source.len() && self.peek() != b'}' {
+                if self.item(&mut body)? {
+                    outer.push(core::mem::replace(&mut body, self.begin_body()));
+                    continue;
+                }
+            } else {
+                self.end_body(body.first, body.open, body.failures)?;
+                self.path.truncate(body.path);
+                self.raw.truncate(body.raw);
+                let Some(next) = outer.pop() else { break };
+                body = next;
+                self.expect(b'}')?;
+                self.end_block(&mut body);
+            }
+            self.space()?;
+            if !self.line_end()? && self.at < self.source.len() {
+                return Err(Stop::Invalid);
+            }
+        }
         if self.at < self.source.len() {
             return Err(Stop::Invalid);
         }
         Ok(())
     }
 
-    /// Reads items up to a closing brace or the end, and writes them as one object.
-    fn body(&mut self) -> Step<()> {
-        let (open, first, path, raw) =
-            (self.out.len(), self.items.len(), self.path.len(), self.raw.len());
-        let mut failures = Failures::default();
+    fn begin_body(&mut self) -> Body {
+        let (open, first) = (self.out.len(), self.items.len());
         self.out.push(b'{');
-        loop {
-            self.with_lines(true, Self::space)?;
-            if self.at == self.source.len() || self.peek() == b'}' {
-                break;
-            }
-            self.item(first, &mut failures)?;
-            self.space()?;
-            if !self.line_end()? && self.at < self.source.len() {
-                return Err(Stop::Invalid);
-            }
-        }
-        self.end_body(first, open, failures)?;
-        self.path.truncate(path);
-        self.raw.truncate(raw);
-        Ok(())
+        let (path, raw) = (self.path.len(), self.raw.len());
+        Body { open, first, path, raw, failures: Failures::default(), block: ((0, 0), 0) }
     }
 
-    fn item(&mut self, first: usize, failures: &mut Failures) -> Step<()> {
+    /// Reads an attribute or a block. Whether it is a block whose body still has to be read.
+    fn item(&mut self, body: &mut Body) -> Step<bool> {
         let (from, to) = self.name().ok_or(Stop::Invalid)?;
         let path = self.path.len();
         self.path.push(Key { from, to, source: true });
         self.space()?;
         if self.peek() == b'=' {
-            return self.attribute(first, path, failures);
+            self.attribute(body.first, path)?;
+            if let Some(failure) = self.failure.take() {
+                body.failures.attribute.get_or_insert(failure);
+            }
+            return Ok(false);
         }
         while self.peek() != b'{' {
             let key = if self.peek() == b'"' {
@@ -78,18 +100,29 @@ impl Converter<'_> {
             self.space()?;
         }
         self.at += 1;
-        let keys = (path, self.path.len());
-        let from = self.out.len();
-        self.deeper(Self::block_content)?;
+        body.block = ((path, self.path.len()), self.out.len());
+        self.go_down()?;
+        self.space()?;
+        if self.line_end()? {
+            return Ok(true);
+        }
+        self.short_block()?;
+        self.end_block(body);
+        Ok(false)
+    }
+
+    /// Notes a block that has been written.
+    fn end_block(&mut self, body: &mut Body) {
+        self.depth -= 1;
+        let (keys, from) = body.block;
         self.add_item(keys, true, from);
         if let Some(mut failure) = self.failure.take() {
             failure.blocks += 1;
-            failures.block.get_or_insert((self.items.len() - 1, failure));
+            body.failures.block.get_or_insert((self.items.len() - 1, failure));
         }
-        Ok(())
     }
 
-    fn attribute(&mut self, first: usize, path: usize, failures: &mut Failures) -> Step<()> {
+    fn attribute(&mut self, first: usize, path: usize) -> Step<()> {
         self.at += 1;
         if self.items.len() > first {
             self.out.push(b',');
@@ -100,40 +133,26 @@ impl Converter<'_> {
         self.out.push(b':');
         self.expression(Want::Value)?;
         self.add_item((path, path + 1), false, from);
-        if let Some(failure) = self.failure.take() {
-            failures.attribute.get_or_insert(failure);
-        }
         Ok(())
     }
 
-    /// What follows the opening brace of a block, with the closing one.
-    fn block_content(&mut self) -> Step<()> {
-        self.space()?;
-        if self.peek() == b'}' {
-            self.at += 1;
-            self.out.extend_from_slice(b"{}");
-            return Ok(());
-        }
-        if self.line_end()? {
-            self.body()?;
-            return self.expect(b'}');
-        }
-        // One attribute on the line of the block.
-        let (path, first) = (self.path.len(), self.items.len());
-        let (from, to) = self.name().ok_or(Stop::Invalid)?;
-        self.path.push(Key { from, to, source: true });
-        self.space()?;
-        if self.peek() != b'=' {
-            return Err(Stop::Invalid);
-        }
+    /// The content of a block on one line, which is one attribute or nothing, with the closing brace.
+    fn short_block(&mut self) -> Step<()> {
         self.out.push(b'{');
-        let mut failures = Failures::default();
-        self.attribute(first, path, &mut failures)?;
+        if self.peek() != b'}' {
+            let (path, first) = (self.path.len(), self.items.len());
+            let (from, to) = self.name().ok_or(Stop::Invalid)?;
+            self.path.push(Key { from, to, source: true });
+            self.space()?;
+            if self.peek() != b'=' {
+                return Err(Stop::Invalid);
+            }
+            self.attribute(first, path)?;
+            self.items.truncate(first);
+            self.path.truncate(path);
+            self.space()?;
+        }
         self.out.push(b'}');
-        self.failure = failures.attribute;
-        self.items.truncate(first);
-        self.path.truncate(path);
-        self.space()?;
         self.expect(b'}')
     }
 
@@ -145,7 +164,7 @@ impl Converter<'_> {
         if simple {
             self.out.push(b'}');
         } else {
-            let in_source_order = items.clone();
+            let (in_source_order, mut conflict) = (items.clone(), false);
             items.sort_by(|a, b| self.compare(a, b).then(a.block.cmp(&b.block)));
             for pair in
                 items.windows(2).filter(|pair| self.shared(&pair[0], &pair[1]) == keys(&pair[0]))
@@ -153,11 +172,13 @@ impl Converter<'_> {
                 match (pair[0].block, pair[1].block) {
                     (false, false) => return Err(Stop::Invalid),
                     (true, true) if keys(&pair[0]) < keys(&pair[1]) => {
-                        block_failure = self.first_conflict(&in_source_order, first, block_failure);
-                        break;
+                        conflict = true;
                     }
                     _ => {}
                 }
+            }
+            if conflict {
+                block_failure = self.first_conflict(&in_source_order, first, block_failure);
             }
             self.write_body(&items, open);
         }

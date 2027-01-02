@@ -64,6 +64,7 @@ Otherwise text: `--1` => `"${--1}"`, `-(1)` => `"${-(1)}"`, `-x`, `-"5"`, `!"tru
   `convert to HCL: marshal json: json: error calling MarshalJSON for type json.SimpleJSONValue: cannot serialize infinity as JSON`
   (also for a negated or nested number; any conversion error wins over it). Example `1e1000000000`.
   `1e2147483647` and above, and `1e-9223372036854775808`, are parse errors "Invalid number literal" (04). `1e-2147483649` => 0.
+- If all digits are 0, every exponent of 64 bits is fine: `0e9223372036854775807`, `0e-9223372036854775808` => 0; one more is an invalid literal.
 
 ## Number text N (in keys and inside templates)
 
@@ -133,5 +134,6 @@ left associative and chaining is allowed (`1 < 2 < 3`, `a == b == c`).
 - Traversal: `x.y`, `x . y`, `x.0`, `x.0.y`. `x.0.1` is an error (04). After `.` a line feed is an error outside brackets; `(x\n.y)` is fine.
 - Index: `x[0]`, `x[ 0 ]`, `x["k"]`, `x[y.z]`, `x[1.5]`, `x[-1]`, `x[null]`, `x[\n0\n]`.
 - Splats: `x.*`, `x.*.y`, `x.*.0`, `x.*[0].y`, `x[*]`, `x[ * ]`, `x[*].y[0]`, `x[*][*]`, `x.y[*].z[1].w`. `x.*.*` is an error.
+  Around the star of `[*]` line ends count as they do outside the brackets: `(x[\n*\n])` is valid, `a = x[\n*]` is not.
 - For: `[for v in c : e]`, `[for k, v in c : e if cond]`, `{for v in c : k => e}`, `{for k, v in c : k => e... if cond}`; line feeds are free in both brackets.
   `[for]`, `{for = 1}` and `{for : 1}` are errors: `for` as the first word always starts a `for`.

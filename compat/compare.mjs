@@ -37,7 +37,7 @@ for (const file of files) {
   if (a.json !== undefined && a.json === b.json) counts["same JSON"] += 1;
   else if (a.error !== undefined && a.error === b.error) counts["same error"] += 1;
   else {
-    const name = nameDifference(text, a, b);
+    const name = nameDifference(text, show(a), show(b));
     const key = name ?? "NOT NAMED";
     counts[key] = (counts[key] ?? 0) + 1;
     if (name === undefined && (unnamed += 1) <= 20) {
@@ -46,9 +46,13 @@ for (const file of files) {
   }
 }
 
+function show(result) {
+  return result.json ?? `error: ${result.error}`;
+}
+
 /** The part around the first place where two results differ. */
 function clip(result, other) {
-  const [x, y] = [result.json ?? `error: ${result.error}`, other.json ?? `error: ${other.error}`];
+  const [x, y] = [show(result), show(other)];
   let at = 0;
   while (at < x.length && x[at] === y[at]) at += 1;
   return JSON.stringify(x.slice(Math.max(0, at - 60), at + 100));
