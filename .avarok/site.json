@@ -1,7 +1,7 @@
 {
   "dependencies": null,
   "generated": "Generated from city.yaml in https://github.com/Avarok-Cybersecurity/avarok-map. Do not edit; open a pull request there.",
-  "generated_from": "ad40faf8064fb31b5fa80c233c87b81fd3f35c07",
+  "generated_from": "b235916a22b3c0e9968269bd302a1043bcd0b37f",
   "identity": {
     "category": {
       "id": "copyleft",
@@ -126,6 +126,13 @@
       "tagline": "time scales and epochs"
     },
     {
+      "headline": "454× faster than extract-msg 0.60.2 on 153 public mails, and 6.56× on the one that gains least",
+      "id": "mailslit",
+      "name": "mailslit",
+      "site": "https://mailslit.avarok.net",
+      "tagline": "Outlook .msg files for Python"
+    },
+    {
       "headline": "LLM inference engine in pure Rust and CUDA, with an OpenAI-compatible server",
       "id": "atlas",
       "name": "atlas",
@@ -214,26 +221,26 @@
   "replaces": [
     {
       "benchmark": {
-        "headline": "20.7× faster on 268 files of three AWS modules, and 16.3× on one file",
-        "source": "https://github.com/Avarok-Cybersecurity/hewstone/blob/02b2084359d71daf5e02117e69f36a96833ebe2d/README.md"
+        "headline": "16.5× faster on 268 files of three AWS modules, and 12.3× on one file",
+        "source": "https://github.com/Avarok-Cybersecurity/hewstone/blob/edf141d2de8bdc5eb1f339576a9bedf4316e714d/README.md"
       },
       "license": "MPL-2.0",
       "name": "@cdktf/hcl2json",
       "reasons_obsoleted": [
         {
           "kind": "license",
-          "source": "https://github.com/Avarok-Cybersecurity/hewstone/blob/02b2084359d71daf5e02117e69f36a96833ebe2d/README.md",
+          "source": "https://github.com/Avarok-Cybersecurity/hewstone/blob/edf141d2de8bdc5eb1f339576a9bedf4316e714d/README.md",
           "text": "MIT OR Apache-2.0; @cdktf/hcl2json is MPL-2.0"
         },
         {
           "kind": "speed",
-          "source": "https://github.com/Avarok-Cybersecurity/hewstone/blob/02b2084359d71daf5e02117e69f36a96833ebe2d/README.md",
-          "text": "20.7× faster than @cdktf/hcl2json 0.21.0 on 268 files of three AWS modules (57.5 ms against 1.19 s), with 69 MB of memory against 172 MB"
+          "source": "https://github.com/Avarok-Cybersecurity/hewstone/blob/edf141d2de8bdc5eb1f339576a9bedf4316e714d/README.md",
+          "text": "16.5× faster than @cdktf/hcl2json 0.21.0 on 268 files of three AWS modules (39.7 ms against 656 ms), with 72 MB of memory against 170 MB"
         },
         {
           "kind": "api-compat",
-          "source": "https://github.com/Avarok-Cybersecurity/hewstone/blob/02b2084359d71daf5e02117e69f36a96833ebe2d/README.md",
-          "text": "parse and convertFiles keep their names, types, JSON and error messages; the three functions for single expressions are missing"
+          "source": "https://github.com/Avarok-Cybersecurity/hewstone/blob/edf141d2de8bdc5eb1f339576a9bedf4316e714d/README.md",
+          "text": "all five functions keep their names, types, results and error messages; the small differences that are left are listed in docs/COMPAT.md"
         }
       ],
       "reference_version": "0.21.0",
