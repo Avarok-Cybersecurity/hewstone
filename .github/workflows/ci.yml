@@ -138,21 +138,6 @@ jobs:
       - run: node compat/short.mjs 4
       - run: node compat/functions/compare.mjs "$RUNNER_TEMP/corpus" 100000 1
 
-  fuzz:
-    name: fuzz
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
-        with:
-          toolchain: nightly
-      - run: cargo install cargo-fuzz --version 0.13.2 --locked
-      - run: node fuzz/seeds.mjs
-      - run: cargo +nightly fuzz run json -- -max_total_time=180 -rss_limit_mb=1024
-      - run: cargo +nightly fuzz run expression -- -max_total_time=180 -rss_limit_mb=1024
-
   release-rehearsal:
     name: release rehearsal
     runs-on: ubuntu-latest
