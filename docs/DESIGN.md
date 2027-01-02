@@ -19,3 +19,13 @@ Rules the code keeps:
 - exception (unsafe): six functions of `hewstone-wasm` are exported with `#[no_mangle]`. The compiler counts that
   attribute as unsafe code, because two functions of one name would clash. There is no `unsafe` block, and CI checks both.
 - **No dependencies**, neither on npm nor on crates.io.
+
+## Fuzzing
+
+`fuzz/` holds two cargo-fuzz targets. Each runs for two minutes on every change and for half an hour every week, with
+overflow checks on, from the seeds and what earlier runs collected.
+
+- `expression`: any text as an expression: a tree and references that another reader accepts and that agree with each other, or an error with a reason.
+- `json`: any text as a file: JSON that another reader accepts and of bounded length, or an error with a reason.
+
+Without a target: the functions over several files and the JavaScript layer.
