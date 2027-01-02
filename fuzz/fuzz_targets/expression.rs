@@ -1,5 +1,6 @@
 //! Any text as an expression: a tree and references that another reader accepts, or an error that says something.
-//! Both functions agree on what is valid, and an expression is valid as the value of an argument too.
+//! Both functions agree on what is valid, and an expression is valid as the value of an argument
+//! too, which gives JSON that the other reader accepts.
 #![no_main]
 
 use libfuzzer_sys::fuzz_target;
@@ -35,9 +36,18 @@ fuzz_target!(|text: &str| {
     // In parentheses line ends are white space, as they are around an expression.
     let mut json = Vec::new();
     let file = format!("a = ({}\n)\n", text.strip_prefix('\u{feff}').unwrap_or(text));
-    if let Err(error) = hewstone::write_json(&file, &mut json) {
-        let message = error.message("t");
-        let other = ["convert to HCL", "4096 digits", "Nested more than"];
-        assert!(other.iter().any(|reason| message.contains(reason)), "{message}");
+    match hewstone::write_json(&file, &mut json) {
+        Ok(()) => assert!(
+            match serde_json::from_slice::<Value>(&json) {
+                Ok(json) => json.get("a").is_some(),
+                Err(error) => error.to_string().contains("recursion limit"),
+            },
+            "no JSON with the argument"
+        ),
+        Err(error) => {
+            let message = error.message("t");
+            let other = ["convert to HCL", "4096 digits", "Nested more than"];
+            assert!(other.iter().any(|reason| message.contains(reason)), "{message}");
+        }
     }
 });
