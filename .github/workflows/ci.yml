@@ -161,4 +161,14 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/package
-      - run: npm publish --dry-run --access public
+      # npm refuses to rehearse a version it already has: then there is nothing to publish, and packing is the rest.
+      - shell: bash
+        run: |
+          set -euo pipefail
+          url="https://registry.npmjs.org/@avarok%2fhewstone/$(node -p "require('./package.json').version")"
+          status=$(curl -sS --retry 3 -o /dev/null -w '%{http_code}' "$url")
+          case "$status" in
+            404) npm publish --dry-run --access public ;;
+            200) npm pack --dry-run ;;
+            *) echo "::error::npm answered ${status} for ${url}"; exit 1 ;;
+          esac
