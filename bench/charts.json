@@ -1,5 +1,5 @@
 {
-  "input": "bench/results/2027-01-01-amd-epyc-7763-64-core-processor.jsonl",
+  "input": "bench/results/2027-01-01-amd-epyc-9v45-96-core-processor.jsonl",
   "ours": "hewstone",
   "theirs": "cdktf",
   "headline": "modules",

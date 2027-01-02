@@ -3,21 +3,15 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { nameDifference } from "./differences.mjs";
+import { changer, generator, PIECES } from "./random.mjs";
 
 const require = createRequire(import.meta.url);
 const original = require("@cdktf/hcl2json");
 const ours = require("../dist/index.js");
 const count = Number(process.argv[2] ?? 20000);
-let state = Number(process.argv[3] ?? 1);
-
-// The same numbers for the same seed (mulberry32).
-const random = (limit) => {
-  state = (state + 0x6d2b79f5) | 0;
-  let value = Math.imul(state ^ (state >>> 15), 1 | state);
-  value = (value + Math.imul(value ^ (value >>> 7), 61 | value)) ^ value;
-  return ((value ^ (value >>> 14)) >>> 0) % limit;
-};
+const random = generator(Number(process.argv[3] ?? 1));
 const pick = (list) => list[random(list.length)];
+const change = changer(random, PIECES);
 
 const cases = new URL("./cases/", import.meta.url);
 const texts = readdirSync(cases)
@@ -25,27 +19,6 @@ const texts = readdirSync(cases)
   .flatMap((file) => JSON.parse(readFileSync(new URL(file, cases), "utf8")))
   .map((entry) => entry.input)
   .filter((text) => text.length < 2000 && !/e\d{6}/i.test(text));
-const PIECES = [
-  ..."()[]{}\"\"\n\n\n  ,,..:=?*-!+/%<>&|^~;'`#$@\\0123456789eabxé",
-  ..."${ %{ ~} } } ::  ... => == && || <= << <<E\n <<-E\n E\n \nE\n // /* */ 1.5 1.2.3 1e3 .5 if else endif for endfor in true null".split(" "),
-  ..."%{if x} %{else} %{endif} %{for a in b} %{endfor} ${x} ${~ \\n \\u00e9 \\x $${ %%{ [*] .* .0 [0] f( b { \r\n \r e\u0301 \u200d 🇩🇪 “".split(" "),
-  " ? ", " : ", " = ", "a = 1\n", "b \"c\" {\n", "}\n", "x y\n", "a = )\n", " if ", " in ",
-];
-const TOKEN = /[\p{L}_][\p{L}\p{N}_-]*|\d+|\s+|[^]/gu;
-
-function change(text) {
-  const tokens = text.match(TOKEN) ?? [];
-  for (let changes = 1 + random(3); changes > 0; changes--) {
-    const at = random(tokens.length + 1);
-    const kind = random(5);
-    if (kind === 0) tokens.splice(at, 1);
-    else if (kind === 1) tokens.splice(at, 0, pick(PIECES));
-    else if (kind === 2) tokens.splice(at, 1, pick(PIECES));
-    else if (kind === 3) tokens.splice(at, 0, ...tokens.slice(random(tokens.length + 1)).slice(0, 1 + random(6)));
-    else tokens.splice(at, random(6));
-  }
-  return tokens.join("");
-}
 
 async function answer(parse, text) {
   try {

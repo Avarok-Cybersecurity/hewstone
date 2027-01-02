@@ -139,10 +139,12 @@ the opening marker from `%{` to `}`; ranges are whole markers:
 | template ends inside one => the closing quote, or the heredoc end marker name, or the end of the file | `Unexpected end of template; The if directive at F:R0 is missing its corresponding endif directive.` (`for`/`endfor` likewise) |
 
 - After such an error the open construct is closed and reading goes on: `%{ if x }a%{ endfor }b%{ endif }` => endfor error, then "Unexpected endif directive ... unbalanced".
+- A conditional without its second result counts as its condition alone: `{for x in y : x ? z}` => the message about the missing key has the range of `x`.
+- With flag R on, a marker with extra characters, an array without an end or `a.*.` without a name give no message, and reading goes on after them.
 - Several open ones at the end: innermost first. A directive that failed by keyword or `for` names opens nothing, so its end marker is reported as unbalanced;
   one that failed in its expression or by extra characters still opens.
 
 ## Deep nesting and size
 
-The original runs out of stack between about 1,000 and 5,000 levels: the promise rejects with `Maximum call stack size exceeded` or never settles.
-Do not copy this. 1,000 levels of any kind must work; for more, either support them or reject with an Error. A 10 MB string and 50,000 attributes work.
+The original runs out of stack between 1,000 and 2,000 levels (long chains of `? :` later): the promise rejects with `Maximum call stack size exceeded` or never settles.
+Do not copy this. 1,500 levels of any kind must work, and for more a clear error. The functions of 07 run out of stack between 500 and 1,250 levels. A 10 MB string and 50,000 attributes work.

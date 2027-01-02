@@ -1,15 +1,25 @@
 //! What strings and heredocs have in common: text with interpolations and directives.
 
-use super::{expression::Want, heredoc::Part, Converter, Step, Stop};
+use super::{
+    directive::Directive,
+    expression::{Form, Read, Want},
+    heredoc::Part,
+    steps::{Frame, Turn},
+    Converter, Span, Step, Stop,
+};
+use alloc::vec::Vec;
 
 /// A template that is being read.
-pub struct Template<'n> {
+pub struct Template<'a> {
+    from: usize,
+    /// Where its text begins in `raw`.
+    start: usize,
     /// The end marker of a heredoc; a string has none.
-    pub marker: Option<&'n str>,
+    pub marker: Option<&'a str>,
     /// Whether its text is wanted.
     pub write: bool,
     /// The parts one after the other, for heredocs whose indentation is taken off.
-    pub parts: Option<alloc::vec::Vec<Part>>,
+    pub parts: Option<Vec<Part>>,
     /// The last marker ended with `~`, so the next piece of text loses the white space at its start.
     pub trim: bool,
     /// Where the last piece of text begins in `raw`.
@@ -18,28 +28,36 @@ pub struct Template<'n> {
     pub line_start: bool,
     /// There is something besides text.
     pub mixed: bool,
+    /// The directives that have no end yet.
+    pub open: Vec<Directive>,
 }
 
-/// What ended a sequence of parts.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum End {
-    Template,
-    Else,
+/// A template that waits for an expression.
+pub struct Waiting<'a> {
+    pub template: Template<'a>,
+    pub sequence: Sequence,
+}
+
+/// What the expression belongs to.
+pub enum Sequence {
+    /// With the place of its text in `raw`.
+    Interpolation(usize),
     If,
-    For,
+    /// With the names of its variables.
+    For(Span, Option<Span>),
 }
 
-impl Converter<'_> {
-    /// Reads parts up to the end of the template or a directive that does not open anything.
-    pub(super) fn parts(&mut self, template: &mut Template) -> Step<End> {
+impl<'a> Converter<'a> {
+    /// Reads parts up to the next expression or the end of the template.
+    pub(super) fn parts(&mut self, mut template: Template<'a>) -> Step<Turn<'a>> {
         loop {
-            let found = if template.marker.is_some() {
-                self.lines(template)?
+            let ended = if template.marker.is_some() {
+                self.lines(&mut template)?
             } else {
-                self.piece(template)?
+                self.piece(&mut template)?
             };
-            if found {
-                return Ok(End::Template);
+            if ended {
+                return self.end_template(template);
             }
             // Here stands `${` or `%{`.
             let directive = self.peek() == b'%';
@@ -49,20 +67,42 @@ impl Converter<'_> {
             self.at += 2;
             if self.peek() == b'~' {
                 self.at += 1;
-                self.trim_end(template);
+                self.trim_end(&mut template);
             }
-            if directive {
-                if let Some(end) = self.deeper(|converter| converter.directive(template))? {
-                    return Ok(end);
-                }
+            self.free = true;
+            let sequence = if directive {
+                self.directive(&mut template)?
             } else {
-                let from = self.raw.len();
-                let want = if template.write { Want::Text } else { Want::Nothing };
-                self.with_lines(true, |converter| converter.expression(want))?;
-                self.end_marker(template)?;
-                template.part(from, self.raw.len());
-            }
+                Some(Sequence::Interpolation(self.raw.len()))
+            };
+            let Some(sequence) = sequence else { continue };
+            let text = template.write && matches!(sequence, Sequence::Interpolation(_));
+            let want = if text { Want::Text } else { Want::Nothing };
+            return Ok(Turn::Ask(Frame::Template(Waiting { template, sequence }), want));
         }
+    }
+
+    /// Goes on after the expression of an interpolation or a directive.
+    pub(super) fn after_sequence(&mut self, waiting: Waiting<'a>, read: Read) -> Step<Turn<'a>> {
+        let Waiting { mut template, sequence } = waiting;
+        self.end_marker(&mut template)?;
+        match sequence {
+            Sequence::Interpolation(from) => template.part(from, self.raw.len()),
+            sequence => self.open_directive(&mut template, sequence, read)?,
+        }
+        self.parts(template)
+    }
+
+    fn end_template(&mut self, template: Template<'a>) -> Step<Turn<'a>> {
+        if !template.open.is_empty() {
+            return Err(Stop::Invalid);
+        }
+        if let Some(parts) = template.parts {
+            self.take_off_indentation(&parts);
+        }
+        let start = template.start;
+        let form = if template.mixed { Form::Template(start) } else { Form::Plain(start) };
+        Ok(Turn::Term(Read::new(form, template.from, self.at)))
     }
 
     /// Takes white space off the end of the piece of text that stands before a marker.
@@ -76,104 +116,46 @@ impl Converter<'_> {
     }
 
     /// The end of an interpolation or a directive.
-    fn end_marker(&mut self, template: &mut Template) -> Step<()> {
-        self.with_lines(true, Self::space)?;
+    pub(super) fn end_marker(&mut self, template: &mut Template) -> Step<()> {
+        self.space()?;
         if self.peek() == b'~' {
             self.at += 1;
             template.trim = true;
         }
         self.expect(b'}')
     }
-
-    /// A directive after its `%{`. One that ends a sequence is returned.
-    fn directive(&mut self, template: &mut Template) -> Step<Option<End>> {
-        self.with_lines(true, Self::space)?;
-        let (from, to) = self.name().ok_or(Stop::Invalid)?;
-        let end = match &self.source[from..to] {
-            b"if" => return self.if_directive(template).map(|()| None),
-            b"for" => {
-                self.at = from;
-                return self.for_directive(template).map(|()| None);
-            }
-            b"else" => End::Else,
-            b"endif" => End::If,
-            b"endfor" => End::For,
-            _ => return Err(Stop::Invalid),
-        };
-        self.end_marker(template)?;
-        Ok(Some(end))
-    }
-
-    fn if_directive(&mut self, template: &mut Template) -> Step<()> {
-        let condition = self.with_lines(true, |converter| converter.expression(Want::Nothing))?;
-        self.end_marker(template)?;
-        self.push_marker(template, &["if ", &self.text[condition.from..condition.to]]);
-        match self.parts(template)? {
-            End::If => {}
-            End::Else => {
-                let marker = self.raw.len();
-                self.push_marker(template, &["else"]);
-                let text = self.raw.len();
-                if self.parts(template)? != End::If {
-                    return Err(Stop::Invalid);
-                }
-                if self.raw.len() == text {
-                    self.raw.truncate(marker);
-                    template.forget_after(marker);
-                }
-            }
-            _ => return Err(Stop::Invalid),
-        }
-        self.push_marker(template, &["endif"]);
-        Ok(())
-    }
-
-    fn for_directive(&mut self, template: &mut Template) -> Step<()> {
-        let (names, collection) = self.with_lines(true, |converter| {
-            let names = converter.for_names()?;
-            Ok((names, converter.expression(Want::Nothing)?))
-        })?;
-        self.end_marker(template)?;
-        let (first, second) = names;
-        let text = self.text;
-        let (comma, second) = second.map_or(("", ""), |(from, to)| (", ", &text[from..to]));
-        let collection = &text[collection.from..collection.to];
-        self.push_marker(
-            template,
-            &["for ", &text[first.0..first.1], comma, second, " in ", collection],
-        );
-        if self.parts(template)? != End::For {
-            return Err(Stop::Invalid);
-        }
-        self.push_marker(template, &["endfor"]);
-        Ok(())
-    }
-
-    fn push_marker(&mut self, template: &mut Template, words: &[&str]) {
-        if template.write {
-            let from = self.raw.len();
-            self.raw.push_str("%{");
-            words.iter().for_each(|word| self.raw.push_str(word));
-            self.raw.push('}');
-            template.part(from, self.raw.len());
-        }
-    }
 }
 
-impl<'n> Template<'n> {
-    pub fn new(marker: Option<&'n str>, write: bool, dedent: bool) -> Self {
-        let parts = (write && dedent).then(alloc::vec::Vec::new);
-        Self { marker, write, parts, trim: false, last: 0, line_start: true, mixed: false }
+impl<'a> Template<'a> {
+    pub fn new(
+        from: usize,
+        start: usize,
+        marker: Option<&'a str>,
+        write: bool,
+        dedent: bool,
+    ) -> Self {
+        Self {
+            from,
+            start,
+            marker,
+            write,
+            parts: (write && dedent).then(Vec::new),
+            trim: false,
+            last: 0,
+            line_start: true,
+            mixed: false,
+            open: Vec::new(),
+        }
     }
 
-    fn part(&mut self, from: usize, to: usize) {
+    pub fn part(&mut self, from: usize, to: usize) {
         if let Some(parts) = &mut self.parts {
             parts.push(Part { from, to, text: false });
         }
     }
 
     /// Text from here on was taken back; its parts have become empty.
-    fn forget_after(&mut self, at: usize) {
+    pub fn forget_after(&mut self, at: usize) {
         for part in self.parts.iter_mut().flatten().rev().take_while(|part| part.from >= at) {
             (part.from, part.to) = (at, at);
         }

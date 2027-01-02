@@ -74,6 +74,7 @@ A piece is what matters:
 - The end marker line must itself end with a line feed: `<<E\nx\nE` at the end of the file is "Unterminated template string" (04).
 - The line feed after the marker is a normal line end: it ends the attribute. In a tuple or call the next item or `,` goes on the next line:
   `[<<E\nx\nE\n, 1]` => `["x\n",1]`.
+- White space around the end marker, also after it and also of kinds outside ASCII, belongs to it (`<<E\nE \n`); in copies and ranges too.
 - The line feed before the end marker belongs to the content: `<<E\nx\nE` => `"x\n"`; `<<E\nE` => `""`; `<<E\n\nE` => `"\n"`.
 - CRLF in the content is kept: `<<E\r\nx\r\nE\r\n` => `"x\r\n"`. A lone CR is an error.
 - Quotes and backslashes are plain text.
@@ -83,7 +84,7 @@ A piece is what matters:
 Works on the flat list of parts (pieces per line, interpolations, markers) AFTER `~` trimming:
 
 1. A part is a "line start" when it is the first part or the part before it is a text piece that ends with a line feed.
-2. Indentation: for each line start that is text, the number of leading white space characters (a tab, U+00A0, U+3000 count 1 each).
+2. Indentation: for each line start that is text, the number of leading white space characters (a tab, U+00A0, U+3000 count 1 each). What is taken off are that many grapheme clusters, so a joiner after them goes too.
    A piece of only white space that ends with a line feed is skipped. A piece of only white space without one (before `${`) counts its full length.
    An interpolation or directive as line start counts 0.
 3. The minimum of all is removed from every counted piece. Skipped pieces stay unchanged.
@@ -101,3 +102,6 @@ The indentation of the end marker has no influence.
 - `${~` at the start of a line empties its indentation piece, which then counts 0, so nothing is dedented:
   `<<-E\n    a\n    ${~ y}\n    b\n  E` => `"    a\n${y}\n    b\n"`
 - Inside copied text a heredoc is not touched: `f(<<-E\n  x\n  E\n)` keeps its source.
+
+In a heredoc `$` and `%` take the next byte with them if a line feed or carriage return follows that: `$\r` and then a line end is text, while `$$\r\r\n` and any other lone
+carriage return are invalid characters.

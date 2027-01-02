@@ -12,20 +12,21 @@ const MAX_WRITTEN: i64 = 4096;
 struct Parts<'a> {
     whole: &'a str,
     fraction: &'a str,
+    /// The nearest number of 64 bits.
     exponent: i64,
+    /// Whether the exponent has more than 64 bits.
+    too_long: bool,
 }
 
 fn parts(literal: &str) -> Parts<'_> {
     let (digits, exponent) = literal.split_once(['e', 'E']).unwrap_or((literal, "0"));
     let (whole, fraction) = digits.split_once('.').unwrap_or((digits, ""));
+    let value = exponent.parse();
     Parts {
         whole: whole.trim_start_matches('0'),
         fraction: fraction.trim_end_matches('0'),
-        exponent: exponent.parse().unwrap_or(if exponent.starts_with('-') {
-            i64::MIN
-        } else {
-            i64::MAX
-        }),
+        too_long: value.is_err(),
+        exponent: value.unwrap_or(if exponent.starts_with('-') { i64::MIN } else { i64::MAX }),
     }
 }
 
@@ -76,8 +77,8 @@ pub fn wrong_length(source: &[u8]) -> usize {
 /// Whether the number is too large or too small to be accepted at all: about 2 to the power of 2 to the power
 /// of 31, and the same below 1.
 pub fn is_out_of_range(literal: &str) -> bool {
-    let Parts { whole, fraction, exponent } = parts(literal);
-    if exponent == i64::MIN || exponent == i64::MAX {
+    let Parts { whole, fraction, exponent, too_long } = parts(literal);
+    if too_long {
         return true;
     }
     let digits = || whole.bytes().chain(fraction.bytes());
@@ -128,7 +129,7 @@ impl Converter<'_> {
 
     /// A value may be larger than a JavaScript number, but not as large as the language allows.
     fn check_finite(&mut self, from: usize, to: usize) {
-        let Parts { whole, fraction, exponent } = parts(&self.text[from..to]);
+        let Parts { whole, fraction, exponent, .. } = parts(&self.text[from..to]);
         let is_zero = whole.is_empty() && fraction.is_empty();
         let leading = if whole.is_empty() {
             fraction.bytes().take_while(|digit| *digit == b'0').count()
@@ -143,7 +144,7 @@ impl Converter<'_> {
 
     /// Writes a literal as it stands in texts and keys: all digits and no exponent.
     pub(super) fn push_plain_number(&mut self, (from, to): Span) -> Step<()> {
-        let Parts { whole, fraction, exponent } = parts(&self.text[from..to]);
+        let Parts { whole, fraction, exponent, .. } = parts(&self.text[from..to]);
         // The digits, and how many of them stand before the point.
         let digits = whole.chars().chain(fraction.chars());
         let leading = digits.clone().take_while(|digit| *digit == '0').count();

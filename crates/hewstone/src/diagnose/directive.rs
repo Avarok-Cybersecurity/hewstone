@@ -1,9 +1,11 @@
 //! `%{if}`, `%{for}` and what belongs to them.
 
 use super::{
+    template::Template,
     token::{Kind, Token},
     Diagnostic, Flow, Parser, Span,
 };
+use crate::tree::{Id, Piece};
 use alloc::{format, vec::Vec};
 
 const FOR: &str = "Invalid 'for' directive";
@@ -16,46 +18,70 @@ pub struct Marker {
     span: Span,
 }
 
-impl Parser<'_> {
-    /// A directive after its `%{`.
-    pub(super) fn directive(&mut self, open: Token, markers: &mut Vec<Marker>) -> Flow {
-        let word = self.with_lines(true, Self::directive_word);
-        let word = match word {
-            Ok(word) => word,
-            Err(flow) => {
-                self.skip_past(Kind::EndSequence);
-                return flow;
-            }
-        };
-        let mut flow = self.with_lines(true, |parser| {
-            let flow = match word {
-                "if" | "for" => parser.expression(),
-                _ => Flow::Go,
-            };
-            let next = parser.peek();
-            if flow == Flow::Leave || next.kind == Kind::EndSequence {
-                return flow;
-            }
+/// A directive of which the word and the names have been read.
+pub struct Directive {
+    word: &'static str,
+    from: usize,
+    names: Names,
+}
+
+/// The names of a `for`.
+type Names = (Option<Span>, Span);
+
+impl Directive {
+    pub fn has_expression(&self) -> bool {
+        matches!(self.word, "if" | "for")
+    }
+}
+
+impl<'a> Parser<'a> {
+    /// A directive after its `%{`, up to where its expression begins.
+    pub(super) fn directive(&mut self, open: Token) -> Result<Directive, Flow> {
+        let (word, names) = self.directive_word()?;
+        Ok(Directive { word, from: open.from, names })
+    }
+
+    pub(super) fn end_directive(
+        &mut self,
+        template: &mut Template<'a>,
+        directive: Directive,
+        mut flow: Flow,
+        node: Id,
+    ) {
+        let next = self.peek();
+        let word = directive.word;
+        if flow == Flow::Go && next.kind != Kind::EndSequence {
             let summary = format!("Extra characters in {word} marker");
-            let _ = parser.first_error(
+            flow = self.first_error(
                 next.span(),
                 summary,
                 "Expected a closing brace to end the sequence, but found extra characters.",
             );
-            Flow::Leave
-        });
-        // After an error the marker goes up to where reading stopped.
-        let end = self.with_lines(true, Self::peek).to;
-        self.skip_past(Kind::EndSequence);
-        markers.push(Marker { word, span: (open.from, end) });
-        if !self.recovering {
-            flow = Flow::Go;
         }
-        flow
+        template.trim = self.text_of(next).starts_with('~');
+        // After an error the marker goes up to where reading stopped.
+        let span = (directive.from, next.to);
+        self.skip_past(Kind::EndSequence);
+        template.markers.push(Marker { word, span });
+        let (key, value) = directive.names;
+        template.pieces.push(match word {
+            "if" => Piece::If(span, node),
+            "for" => Piece::For(span, key, value, node),
+            "else" => Piece::Else(span),
+            _ => Piece::End(span),
+        });
+        if directive.has_expression() {
+            self.go_down();
+        } else if word != "else" && self.depth > template.depth {
+            self.depth -= 1;
+        }
+        if self.recovering {
+            template.leave(flow);
+        }
     }
 
     /// The word of a directive, and the names of a `for`.
-    fn directive_word(&mut self) -> Result<&'static str, Flow> {
+    fn directive_word(&mut self) -> Result<(&'static str, Names), Flow> {
         let token = self.peek();
         if token.kind != Kind::Name {
             return Err(self.first_error(token.span(), "Invalid template directive", "A template directive keyword (\"if\", \"for\", etc) is expected at the beginning of a %{ sequence."));
@@ -69,40 +95,31 @@ impl Parser<'_> {
             let detail = format!("\"{text}\" is not a valid template control keyword.{meant}");
             return Err(self.first_error(token.span(), "Invalid template control keyword", detail));
         };
-        if word == "for" {
-            self.for_directive_names()?;
-        }
-        Ok(word)
+        let names = if word == "for" { self.for_directive_names()? } else { Names::default() };
+        Ok((word, names))
     }
 
-    fn for_directive_names(&mut self) -> Result<(), Flow> {
-        let next = self.peek();
-        if self.accept(Kind::Name).is_none() {
-            return Err(self.first_error(
-                next.span(),
-                FOR,
-                "For directive requires variable name after 'for'.",
-            ));
-        }
+    fn for_directive_names(&mut self) -> Result<Names, Flow> {
+        let first = self.directive_name("For directive requires variable name after 'for'.")?;
+        let mut names = (None, first);
         if self.accept(Kind::Comma).is_some() {
-            let next = self.peek();
-            if self.accept(Kind::Name).is_none() {
-                return Err(self.first_error(
-                    next.span(),
-                    FOR,
-                    "For directive requires value variable name after comma.",
-                ));
-            }
+            let detail = "For directive requires value variable name after comma.";
+            names = (Some(first), self.directive_name(detail)?);
         }
         let next = self.peek();
-        if !self.word("in") {
-            return Err(self.first_error(
-                next.span(),
-                FOR,
-                "For directive requires 'in' keyword after names.",
-            ));
+        if self.word("in") {
+            return Ok(names);
         }
-        Ok(())
+        let detail = "For directive requires 'in' keyword after names.";
+        Err(self.first_error(next.span(), FOR, detail))
+    }
+
+    fn directive_name(&mut self, detail: &'static str) -> Result<Span, Flow> {
+        let next = self.peek();
+        match self.accept(Kind::Name) {
+            Some(name) => Ok(name.span()),
+            None => Err(self.first_error(next.span(), FOR, detail)),
+        }
     }
 
     /// Whether every directive has its end, once the whole template was read.

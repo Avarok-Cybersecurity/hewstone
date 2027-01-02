@@ -10,7 +10,7 @@ const DIFFERENCES = {
   // Theirs writes thousands or millions of zeros, or does not come back; ours refuses.
   "more than 4096 digits": (_text, _theirs, ours) => ours.includes("would need more than 4096 digits"),
   // Theirs ends with a stack overflow, after which the module no longer answers.
-  "more than 300 levels": (_text, _theirs, ours) => ours.includes("Nested more than 300 levels deep"),
+  "more than 5000 levels": (_text, _theirs, ours) => ours.includes("Nested more than 5000 levels deep"),
 };
 
 /** The name of the intended difference between two answers, or undefined for any other one. */

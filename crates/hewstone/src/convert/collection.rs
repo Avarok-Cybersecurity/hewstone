@@ -1,45 +1,80 @@
-//! Arrays, objects, `for` expressions and calls: everything between brackets.
+//! Arrays and objects.
 
 use super::{
     assemble::Key,
-    expression::{Form, Want},
+    expression::{Form, Read, Want},
+    steps::{Frame, Turn},
     Converter, Step, Stop,
 };
 use crate::json::push_string;
 
-impl Converter<'_> {
-    pub(super) fn array(&mut self, want: Want) -> Step<Form> {
+pub struct Array {
+    from: usize,
+    want: Want,
+}
+
+/// Where the parts of an object begin: what was there before in `out`, `items`, `path` and `raw`.
+pub struct Object {
+    from: usize,
+    want: Want,
+    open: usize,
+    first: usize,
+    path: usize,
+    raw: usize,
+    /// Of the item that is read now: where its key begins in `raw`, or its text in `out` once the key was read.
+    item: usize,
+    value: bool,
+}
+
+/// What is wanted of the parts, when something as a whole is wanted: only a value is made of values.
+fn inner(want: Want) -> bool {
+    matches!(want, Want::Value | Want::Unwritten)
+}
+
+/// What was read. As part of a text an array or an object is copied.
+fn written(want: Want, from: usize, to: usize) -> Turn<'static> {
+    let form = if want == Want::Text { Form::Other } else { Form::Written };
+    Turn::Term(Read::new(form, from, to))
+}
+
+impl<'a> Converter<'a> {
+    pub(super) fn array(&mut self, want: Want) -> Step<Turn<'a>> {
+        let from = self.at;
         self.at += 1;
-        self.with_lines(true, |converter| {
-            converter.space()?;
-            if converter.word(b"for") {
-                converter.for_expression(b']')?;
-                return Ok(Form::Other);
-            }
-            let inner = if want == Want::Value { want } else { Want::Nothing };
-            if inner == Want::Value {
-                converter.out.push(b'[');
-            }
-            let mut first = true;
-            while converter.peek() != b']' {
-                if inner == Want::Value && !first {
-                    converter.out.push(b',');
-                }
-                first = false;
-                converter.expression(inner)?;
-                converter.comma_before(b']')?;
-            }
-            converter.at += 1;
-            if inner == Want::Value {
-                converter.out.push(b']');
-            }
-            Ok(Form::Written)
-        })
-        .map(|form| if want == Want::Text { Form::Other } else { form })
+        self.free = true;
+        self.space()?;
+        if self.word(b"for") {
+            return self.for_expression(from, b']');
+        }
+        if inner(want) {
+            self.out.push(b'[');
+        }
+        self.next_item(Array { from, want })
+    }
+
+    fn next_item(&mut self, array: Array) -> Step<Turn<'a>> {
+        let value = inner(array.want);
+        if self.peek() != b']' {
+            let want = if value { Want::Value } else { Want::Nothing };
+            return Ok(Turn::Ask(Frame::Array(array), want));
+        }
+        self.at += 1;
+        if value {
+            self.out.push(b']');
+        }
+        Ok(written(array.want, array.from, self.at))
+    }
+
+    pub(super) fn after_item(&mut self, array: Array) -> Step<Turn<'a>> {
+        self.comma_before(b']')?;
+        if inner(array.want) && self.peek() != b']' {
+            self.out.push(b',');
+        }
+        self.next_item(array)
     }
 
     /// Takes a comma with the space around it, unless the closing bracket is next.
-    fn comma_before(&mut self, close: u8) -> Step<()> {
+    pub(super) fn comma_before(&mut self, close: u8) -> Step<()> {
         self.space()?;
         if self.peek() != close {
             self.expect(b',')?;
@@ -48,155 +83,85 @@ impl Converter<'_> {
         Ok(())
     }
 
-    pub(super) fn object(&mut self, want: Want) -> Step<Form> {
+    pub(super) fn object(&mut self, want: Want) -> Step<Turn<'a>> {
+        let from = self.at;
         self.at += 1;
-        self.with_lines(true, Self::space)?;
+        self.free = true;
+        self.space()?;
         if self.word(b"for") {
-            self.with_lines(true, |converter| converter.for_expression(b'}'))?;
-            return Ok(Form::Other);
+            return self.for_expression(from, b'}');
         }
-        let value = want == Want::Value;
-        let (open, first, path, raw) =
-            (self.out.len(), self.items.len(), self.path.len(), self.raw.len());
-        if value {
+        self.free = false;
+        let (open, first) = (self.out.len(), self.items.len());
+        let (path, raw) = (self.path.len(), self.raw.len());
+        if inner(want) {
             self.out.push(b'{');
         }
-        self.with_lines(false, |converter| {
-            while converter.peek() != b'}' {
-                converter.object_item(value, first)?;
-                converter.space()?;
-                let separated = if converter.peek() == b',' {
-                    converter.at += 1;
-                    true
-                } else {
-                    converter.line_end()?
-                };
-                converter.with_lines(true, Self::space)?;
-                if !separated && converter.peek() != b'}' {
-                    return Err(Stop::Invalid);
-                }
-            }
-            converter.at += 1;
-            Ok(())
-        })?;
-        if value {
-            self.end_object(first, open);
-        }
-        self.path.truncate(path);
-        self.raw.truncate(raw);
-        Ok(if want == Want::Text { Form::Other } else { Form::Written })
+        self.next_key(Object { from, want, open, first, path, raw, item: raw, value: false })
     }
 
-    fn object_item(&mut self, value: bool, first: usize) -> Step<()> {
-        let start = self.raw.len();
-        let read = self.expression(if value { Want::Text } else { Want::Nothing })?;
+    fn next_key(&mut self, object: Object) -> Step<Turn<'a>> {
+        let value = inner(object.want);
+        if self.peek() != b'}' {
+            let want = if value { Want::Text } else { Want::Nothing };
+            let item = self.raw.len();
+            return Ok(Turn::Ask(Frame::Object(Object { item, value: false, ..object }), want));
+        }
+        self.at += 1;
+        if value {
+            self.end_object(object.first, object.open);
+        }
+        self.path.truncate(object.path);
+        self.raw.truncate(object.raw);
+        Ok(written(object.want, object.from, self.at))
+    }
+
+    pub(super) fn after_object_part(&mut self, object: Object, read: Read) -> Step<Turn<'a>> {
+        if !object.value {
+            return self.after_key(object, read);
+        }
+        if inner(object.want) {
+            let path = self.path.len();
+            self.add_item((path - 1, path), false, object.item);
+        }
+        self.space()?;
+        let separated = if self.peek() == b',' {
+            self.at += 1;
+            true
+        } else {
+            self.line_end()?
+        };
+        self.with_lines(true, Self::space)?;
+        if !separated && self.peek() != b'}' {
+            return Err(Stop::Invalid);
+        }
+        self.next_key(object)
+    }
+
+    fn after_key(&mut self, object: Object, read: Read) -> Step<Turn<'a>> {
         match (self.peek(), self.byte(self.at + 1)) {
             (b'=', b'=' | b'>') | (b':', b':') => return Err(Stop::Invalid),
             (b'=' | b':', _) => self.at += 1,
             _ => return Err(Stop::Invalid),
         }
-        if !value {
-            self.expression(Want::Nothing)?;
-            return Ok(());
+        if !inner(object.want) {
+            return Ok(Turn::Ask(Frame::Object(Object { value: true, ..object }), Want::Nothing));
         }
+        let start = object.item;
         let key = if matches!(read.form, Form::Name | Form::Path | Form::Word) {
             self.raw.truncate(start);
             Key { from: read.from, to: read.to, source: true }
         } else {
             Key { from: start, to: self.raw.len(), source: false }
         };
-        let path = self.path.len();
         self.path.push(key);
-        if self.items.len() > first {
+        if self.items.len() > object.first {
             self.out.push(b',');
         }
-        let from = self.out.len();
+        let item = self.out.len();
         let text = if key.source { self.source } else { self.raw.as_bytes() };
         push_string(self.out, &text[key.from..key.to]);
         self.out.push(b':');
-        self.expression(Want::Value)?;
-        self.add_item((path, path + 1), false, from);
-        Ok(())
-    }
-
-    /// Whether this word is next. Nothing is taken.
-    pub(super) fn word(&mut self, word: &[u8]) -> bool {
-        let from = self.at;
-        let found = self.name().is_some_and(|(from, to)| &self.source[from..to] == word);
-        self.at = from;
-        found
-    }
-
-    /// Takes this word.
-    pub(super) fn keyword(&mut self, word: &[u8]) -> Step<()> {
-        self.space()?;
-        let found = self.name().filter(|(from, to)| &self.source[*from..*to] == word);
-        found.map(|_| ()).ok_or(Stop::Invalid)
-    }
-
-    /// The names of a `for` up to and with `in`, each with the space around it.
-    pub(super) fn for_names(&mut self) -> Step<(super::Span, Option<super::Span>)> {
-        self.keyword(b"for")?;
-        self.space()?;
-        let first = self.name().ok_or(Stop::Invalid)?;
-        self.space()?;
-        let mut second = None;
-        if self.peek() == b',' {
-            self.at += 1;
-            self.space()?;
-            second = Some(self.name().ok_or(Stop::Invalid)?);
-        }
-        self.keyword(b"in")?;
-        Ok((first, second))
-    }
-
-    /// From the word `for` up to and with the closing bracket.
-    fn for_expression(&mut self, close: u8) -> Step<()> {
-        self.for_names()?;
-        self.expression(Want::Nothing)?;
-        self.expect(b':')?;
-        self.expression(Want::Nothing)?;
-        if close == b'}' {
-            if !self.source[self.at..].starts_with(b"=>") {
-                return Err(Stop::Invalid);
-            }
-            self.at += 2;
-            self.expression(Want::Nothing)?;
-            if self.source[self.at..].starts_with(b"...") {
-                self.at += 3;
-                self.space()?;
-            }
-        }
-        if self.word(b"if") {
-            self.keyword(b"if")?;
-            self.expression(Want::Nothing)?;
-        }
-        self.expect(close)
-    }
-
-    /// The rest of a call after its first name.
-    pub(super) fn call(&mut self) -> Step<Form> {
-        while self.peek() == b':' {
-            self.expect(b':')?;
-            self.expect(b':')?;
-            self.space()?;
-            self.name().ok_or(Stop::Invalid)?;
-            self.space()?;
-        }
-        self.expect(b'(')?;
-        self.with_lines(true, |converter| {
-            converter.space()?;
-            while converter.peek() != b')' {
-                converter.expression(Want::Nothing)?;
-                if converter.source[converter.at..].starts_with(b"...") {
-                    converter.at += 3;
-                    converter.space()?;
-                    break;
-                }
-                converter.comma_before(b')')?;
-            }
-            converter.expect(b')')
-        })?;
-        Ok(Form::Other)
+        Ok(Turn::Ask(Frame::Object(Object { item, value: true, ..object }), Want::Value))
     }
 }

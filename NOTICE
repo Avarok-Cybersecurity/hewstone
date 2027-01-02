@@ -2,12 +2,12 @@ hewstone is an independent implementation of a converter from HCL, the configura
 Terraform, to JSON. It was written from a clean-room behavioural specification (docs/spec/) and from
 the published HCL syntax specification.
 
-The names and the results of its two functions are compatible with `parse` and `convertFiles` of the
-package @cdktf/hcl2json 0.21.0, which is licensed under MPL-2.0. No code, comments, tests or
-documentation text was taken from it, from hashicorp/hcl, go-cty or any other HCL parser. The
-specification was written by a separate author from public documentation, type declarations and
-black-box runs; docs/spec/SOURCES.md lists the sources. The implementer worked from that
-specification and from further black-box runs, and never read the source of those projects.
+The names and the results of its functions are compatible with those of the package @cdktf/hcl2json
+0.21.0, which is licensed under MPL-2.0. No code, comments, tests or documentation text was taken
+from it, from hashicorp/hcl, go-cty or any other HCL parser. The specification was written from
+public documentation, type declarations and black-box runs: parts 01 to 06 by a separate author,
+with later additions by the implementer, and part 07, on the functions for expressions, by the
+implementer. docs/spec/SOURCES.md lists the sources. Neither read the source of those projects.
 
 @cdktf/hcl2json 0.21.0 is used, unmodified from npm, only as a development-time black-box reference
 (compat/) and as a benchmark baseline (bench/), and so are the other packages that bench/ names.

@@ -9,11 +9,14 @@
 
 mod assemble;
 mod body;
+mod calls;
 mod collection;
+mod directive;
 mod expression;
 pub mod heredoc;
 pub mod number;
 pub mod quoted;
+mod steps;
 mod template;
 mod term;
 
@@ -21,10 +24,11 @@ use crate::bytes::{find_line_feed, is, skip, skip_spaces, INSIDE_NAME, NAME};
 use crate::{
     failure::{Failure, Kind},
     unicode::Unicode,
-    MAX_DEPTH,
 };
 use alloc::{string::String, vec::Vec};
 use assemble::Item;
+use expression::Expression;
+use steps::Frame;
 
 /// Why the pass ended early.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -56,6 +60,9 @@ pub struct Converter<'a> {
     items: Vec<Item>,
     /// Keys of blocks: type and labels, one after the other.
     path: Vec<assemble::Key>,
+    /// What is open and waits for an expression, and the expressions that these belong to.
+    frames: Vec<Frame<'a>>,
+    outer: Vec<Expression>,
     spare: Vec<u8>,
     /// The first value that cannot be converted, although the text is valid.
     failure: Option<Failure>,
@@ -66,7 +73,7 @@ pub struct Converter<'a> {
 
 /// A state of the output to go back to.
 #[derive(Clone, Copy)]
-struct Mark {
+pub struct Mark {
     out: usize,
     raw: usize,
     failed: bool,
@@ -85,6 +92,8 @@ pub fn convert(text: &str, out: &mut Vec<u8>) -> Step<Result<(), Failure>> {
         raw: String::new(),
         items: Vec::new(),
         path: Vec::new(),
+        frames: Vec::new(),
+        outer: Vec::new(),
         spare: Vec::new(),
         failure: None,
         infinite: false,
@@ -130,17 +139,6 @@ impl Converter<'_> {
         if !mark.failed {
             self.failure = None;
         }
-    }
-
-    /// Goes one level down for `read`.
-    fn deeper<T>(&mut self, read: impl FnOnce(&mut Self) -> Step<T>) -> Step<T> {
-        if self.depth == MAX_DEPTH {
-            return Err(Stop::Deep(self.at));
-        }
-        self.depth += 1;
-        let result = read(self)?;
-        self.depth -= 1;
-        Ok(result)
     }
 
     /// Reads something in which line ends do, or do not, count as white space.

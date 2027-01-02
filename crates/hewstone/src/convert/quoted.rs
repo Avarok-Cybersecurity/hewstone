@@ -2,66 +2,70 @@
 
 use super::{
     expression::{Form, Read, Want},
-    template::{End, Template},
-    Converter, Step, Stop,
+    steps::{Frame, Turn},
+    template::Template,
+    Converter, Mark, Step, Stop,
 };
 use crate::bytes::{self, COMPOSED, STRING};
 use alloc::string::String;
 
-impl Converter<'_> {
-    /// Reads a string from its opening quote on.
-    pub(super) fn quoted(&mut self, want: Want) -> Step<Read> {
-        let (from, start) = (self.at, self.raw.len());
+/// A string that began with `${`, which may be all of it.
+pub struct Single {
+    from: usize,
+    /// Before anything was written.
+    mark: Mark,
+    /// Where the expression begins.
+    begin: usize,
+    /// Once the expression is read a second time, as text: where the string goes on.
+    after: Option<usize>,
+}
+
+impl<'a> Converter<'a> {
+    /// A string from its opening quote on.
+    pub(super) fn quoted(&mut self, want: Want) -> Step<Turn<'a>> {
+        let (from, mark) = (self.at, self.mark());
         self.at += 1;
-        if want == Want::Value && self.peek() == b'$' && self.byte(self.at + 1) == b'{' {
-            if let Some(read) = self.single(from)? {
-                return Ok(read);
-            }
+        let value = matches!(want, Want::Value | Want::Unwritten);
+        if value && self.peek() == b'$' && self.byte(self.at + 1) == b'{' {
+            self.at += 2;
+            self.at += usize::from(self.peek() == b'~');
+            self.free = true;
+            let single = Single { from, mark, begin: self.at, after: None };
+            return Ok(Turn::Ask(Frame::Single(single), Want::Unwritten));
         }
-        let mut template = Template::new(None, want != Want::Nothing, false);
-        if self.at > from + 1 {
-            // The first interpolation has been read and written.
-            (template.mixed, template.trim) = (true, self.byte(self.at - 2) == b'~');
-        }
-        if self.parts(&mut template)? != End::Template {
-            return Err(Stop::Invalid);
-        }
-        let form = if template.mixed { Form::Template(start) } else { Form::Plain(start) };
-        Ok(Read::new(form, from, self.at))
+        self.parts(Template::new(from, mark.raw, None, want != Want::Nothing, false))
     }
 
-    /// Reads `${a}` at the start of a string. If the string ends with it, the value is that of `a`. Otherwise
-    /// its text is written, and the rest of the string is still to be read.
-    fn single(&mut self, from: usize) -> Step<Option<Read>> {
-        let mark = self.mark();
-        self.at += 2;
-        if self.peek() == b'~' {
-            self.at += 1;
-        }
-        let begin = self.at;
-        let inner = self.with_lines(true, |converter| converter.unwritten(Want::Value))?;
-        if self.peek() == b'~' {
-            self.at += 1;
-        }
-        self.expect(b'}')?;
-        if self.peek() == b'"' {
-            self.at += 1;
-            return Ok(Some(Read { from, to: self.at, ..inner }));
-        }
-        match inner.form {
-            Form::Written => {
-                self.cut(mark);
-                self.write(Read { form: Form::Other, ..inner }, Want::Text)?;
+    /// Goes on after `${a`. If the string ends with that, its value is that of `a`. Otherwise the text of `a`
+    /// is written, and the rest of the string is still to be read.
+    pub(super) fn after_single(&mut self, single: Single, inner: Read) -> Step<Turn<'a>> {
+        let Single { from, mark, begin, after } = single;
+        if let Some(after) = after {
+            self.at = after;
+        } else {
+            self.at += usize::from(self.peek() == b'~');
+            self.expect(b'}')?;
+            if self.peek() == b'"' {
+                self.at += 1;
+                return Ok(Turn::Term(Read { from, to: self.at, ..inner }));
             }
-            Form::Conditional => {
-                self.cut(mark);
-                let after = core::mem::replace(&mut self.at, begin);
-                self.with_lines(true, |converter| converter.expression(Want::Text))?;
-                self.at = after;
+            match inner.form {
+                Form::Written => {
+                    self.cut(mark);
+                    self.write(Read { form: Form::Other, ..inner }, Want::Text)?;
+                }
+                Form::Conditional => {
+                    self.cut(mark);
+                    let after = Some(core::mem::replace(&mut self.at, begin));
+                    let again = Single { after, ..single };
+                    return Ok(Turn::Ask(Frame::Single(again), Want::Text));
+                }
+                _ => self.write(inner, Want::Text)?,
             }
-            _ => self.write(inner, Want::Text)?,
         }
-        Ok(None)
+        let mut template = Template::new(from, mark.raw, None, true, false);
+        (template.mixed, template.trim) = (true, self.byte(self.at - 2) == b'~');
+        self.parts(template)
     }
 
     /// Reads a string that has to be plain text, after its opening quote. The text goes to `raw`.

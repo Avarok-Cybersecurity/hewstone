@@ -9,19 +9,30 @@ mod call;
 mod collection;
 mod directive;
 mod expression;
+mod label;
 mod lexer;
 mod lexical;
+mod loops;
 mod position;
 mod recovery;
 mod signs;
+mod single;
+mod steps;
 mod template;
+mod term;
 mod text;
 mod token;
+mod value;
 
 pub use position::{Positions, Reader};
 
-use crate::{unicode::Unicode, MAX_DEPTH};
+use crate::{
+    tree::{Id, Nodes},
+    unicode::Unicode,
+};
 use alloc::{borrow::Cow, vec::Vec};
+use expression::{Expression, Waiting};
+use steps::Frame;
 use token::{Kind, Token};
 
 /// A place in the text, as offsets in bytes.
@@ -57,6 +68,7 @@ enum Flow {
 
 struct Parser<'a> {
     text: &'a str,
+    unicode: &'a Unicode,
     tokens: &'a [Token],
     at: usize,
     /// Line ends are white space here.
@@ -69,6 +81,13 @@ struct Parser<'a> {
     /// Where the nesting became too deep.
     deep: Option<usize>,
     found: Vec<Diagnostic>,
+    /// What is open and waits for an expression, with the expressions that these belong to.
+    frames: Vec<(Frame<'a>, Expression)>,
+    /// Signs and operators that wait for the value after them.
+    waiting: Vec<Waiting>,
+    /// What stands before each splat that is open, and its marker.
+    splats: Vec<(Id, Span)>,
+    nodes: Nodes,
 }
 
 /// What was found in a text, in the order of the messages.
@@ -79,27 +98,60 @@ pub struct Diagnosis {
     pub positions: Positions,
 }
 
+impl Diagnosis {
+    pub fn is_fine(&self) -> bool {
+        self.found.is_empty() && self.deep.is_none()
+    }
+}
+
 pub fn diagnose(text: &str) -> Diagnosis {
     let unicode = Unicode::default();
     let tokens = token::tokens(text, &unicode);
-    let found = lexical::check(text, &tokens);
-    let mut parser = Parser {
-        text,
-        tokens: &tokens,
-        at: 0,
-        free: false,
-        recovering: false,
-        depth: 0,
-        value_end: 0,
-        deep: None,
-        found,
-    };
-    let _ = parser.body(Kind::End);
+    let mut parser = Parser::new(text, &tokens, &unicode);
+    parser.file();
     let Parser { found, deep, .. } = parser;
     Diagnosis { found, deep, positions: Positions::new(tokens, unicode) }
 }
 
+/// Reads a text that is one expression. Without errors there is a tree, with its last node on top.
+pub fn read_expression(text: &str) -> (Diagnosis, Nodes, Id) {
+    let unicode = Unicode::default();
+    let tokens = token::tokens(text, &unicode);
+    let mut parser = Parser::new(text, &tokens, &unicode);
+    parser.free = true;
+    let (_, root) = parser.expression();
+    let next = parser.peek();
+    if next.kind != Kind::End {
+        let _ = parser.first_error(
+            next.span(),
+            "Extra characters after expression",
+            "An expression was successfully parsed, but extra characters were found after it.",
+        );
+    }
+    let Parser { found, deep, nodes, .. } = parser;
+    (Diagnosis { found, deep, positions: Positions::new(tokens, unicode) }, nodes, root)
+}
+
 impl<'a> Parser<'a> {
+    fn new(text: &'a str, tokens: &'a [Token], unicode: &'a Unicode) -> Self {
+        Self {
+            text,
+            unicode,
+            tokens,
+            at: 0,
+            free: false,
+            recovering: false,
+            depth: 0,
+            value_end: 0,
+            deep: None,
+            found: lexical::check(text, tokens),
+            frames: Vec::new(),
+            waiting: Vec::new(),
+            splats: Vec::new(),
+            nodes: Nodes::new(),
+        }
+    }
+
     /// The next token. It stays the next one.
     fn peek(&mut self) -> Token {
         while self.free && self.tokens[self.at].kind == Kind::Newline {
@@ -134,29 +186,6 @@ impl<'a> Parser<'a> {
             self.take();
         }
         found
-    }
-
-    /// Reads something in which line ends do, or do not, count as white space.
-    fn with_lines<T>(&mut self, free: bool, read: impl FnOnce(&mut Self) -> T) -> T {
-        let before = core::mem::replace(&mut self.free, free);
-        let result = read(self);
-        self.free = before;
-        result
-    }
-
-    /// Goes one level down for `read`. Too deep, everything is left.
-    fn deeper(&mut self, read: impl FnOnce(&mut Self) -> Flow) -> Flow {
-        if self.depth == MAX_DEPTH {
-            self.deep.get_or_insert(self.tokens[self.at].from);
-            self.at = self.tokens.len() - 1;
-        }
-        if self.deep.is_some() {
-            return Flow::Leave;
-        }
-        self.depth += 1;
-        let flow = read(self);
-        self.depth -= 1;
-        flow
     }
 
     /// A message that says the same whatever else is wrong, and does not disturb what follows.

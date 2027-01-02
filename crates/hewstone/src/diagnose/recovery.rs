@@ -14,7 +14,10 @@ impl Parser<'_> {
         loop {
             let token = self.take();
             match token.kind {
-                Kind::End => return token,
+                Kind::End => {
+                    self.value_end = token.to;
+                    return token;
+                }
                 kind if kind == close && open == 0 => return token,
                 kind if kind == close => open -= 1,
                 kind if kind.closer() == Some(close) => open += 1,

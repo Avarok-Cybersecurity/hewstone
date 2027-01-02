@@ -3,9 +3,11 @@
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { test } from "node:test";
-import { parse } from "@avarok/hewstone";
+import { getExpressionAst, getReferencesInExpression, parse } from "@avarok/hewstone";
 
-const LIMIT = 300;
+const LIMIT = 5_000;
+/** An empty pair of brackets holds nothing, so one level more is the first that is too deep for every kind. */
+const TOO_DEEP = LIMIT + 2;
 const NESTING = {
   arrays: (depth) => `a = ${"[".repeat(depth)}${"]".repeat(depth)}\n`,
   parentheses: (depth) => `a = ${"(".repeat(depth)}1${")".repeat(depth)}\n`,
@@ -14,23 +16,63 @@ const NESTING = {
   strings: (depth) => `a = ${'"x${'.repeat(depth)}1${'}"'.repeat(depth)}\n`,
   calls: (depth) => `a = ${"f(".repeat(depth)}${")".repeat(depth)}\n`,
   elements: (depth) => `a = ${"b[".repeat(depth)}1${"]".repeat(depth)}\n`,
-  conditions: (depth) => `a = ${"b ? c : ".repeat(depth)}1\n`,
   directives: (depth) => `a = "${"%{if x}".repeat(depth)}${"%{endif}".repeat(depth)}"\n`,
 };
+/** What holds nothing open has no limit. */
+const CHAINS = {
+  conditions: (depth) => `a = ${"b ? c : ".repeat(depth)}1\n`,
+  "conditions in conditions": (depth) => `a = ${"b ? ".repeat(depth)}1${" : c".repeat(depth)}\n`,
+  signs: (depth) => `a = ${"-".repeat(depth)}b\n`,
+  members: (depth) => `a = b${".c".repeat(depth)}\n`,
+  "elements of elements": (depth) => `a = b${"[c]".repeat(depth)}\n`,
+  operators: (depth) => `a = b${" + c".repeat(depth)}\n`,
+};
+const expression = (text) => text.slice("a = ".length, -1);
 const message = (text) => parse("t", text).then(() => "", (error) => error.message);
 
 for (const [name, nested] of Object.entries(NESTING)) {
   test(`${name} inside each other`, async () => {
-    assert.equal(await message(nested(LIMIT - 20)), "");
+    assert.equal(await message(nested(LIMIT - 1)), "");
     // The same without an end: the other way through the code.
-    assert.match(await message(nested(LIMIT - 20).slice(0, -3)), /^parse config: \[/);
-    for (const depth of [LIMIT + 20, 200_000]) {
-      assert.match(await message(nested(depth)), /^t:\d+,\d+-\d+: Nested more than 300 levels deep\.$/);
+    assert.match(await message(nested(LIMIT - 1).slice(0, -3)), /^parse config: \[/);
+    for (const depth of [TOO_DEEP, 200_000]) {
+      assert.match(await message(nested(depth)), /^t:\d+,\d+-\d+: Nested more than 5000 levels deep\.$/);
       assert.match(await message(`${nested(depth)} )`), /Nested more than/);
     }
     assert.deepEqual(await parse("t", "a = 1"), { a: 1 });
   });
 }
+
+for (const [name, chain] of Object.entries(CHAINS)) {
+  test(`${name} one after the other`, { timeout: 10_000 }, async () => {
+    const text = chain(100_000);
+    assert.equal(await message(text), "");
+    assert.match(await message(`${text.slice(0, -1)} )`), /^parse config: \[/);
+    assert.ok(Array.isArray(await getReferencesInExpression("t", `\${${expression(text)}}`)));
+    assert.equal(typeof (await getExpressionAst("t", expression(chain(1_000)))).type, "string");
+  });
+}
+
+for (const [name, nested] of Object.entries(NESTING).filter(([name]) => name !== "blocks")) {
+  test(`trees and references: ${name} inside each other`, async () => {
+    const shown = (call) => call.then(() => "", (error) => error.message);
+    const deep = /^t:0,\d+-\d+: Nested more than 5000 levels deep\.$/;
+    for (const [call, added] of [[getExpressionAst, 0], [getReferencesInExpression, name === "strings" || name === "directives" ? 0 : 1]]) {
+      const text = (depth) => (added ? `\${${expression(nested(depth))}}` : expression(nested(depth)));
+      // The texts of 5,000 directives inside each other would fill more than a tree may have.
+      assert.equal(await shown(call("t", text(name === "directives" ? 3_000 : LIMIT - 1))), "");
+      assert.match(await shown(call("t", text(TOO_DEEP))), deep);
+      assert.match(await shown(call("t", text(200_000))), deep);
+    }
+    assert.equal((await getExpressionAst("t", "a")).type, "scopeTraversal");
+  });
+}
+
+test("a tree that would need too much memory is refused", async () => {
+  const text = `${"[".repeat(4_000)}"${"x".repeat(100_000)}"${"]".repeat(4_000)}`;
+  await assert.rejects(getExpressionAst("t", text), { message: "t: The tree of this expression would need more than 256 MB." });
+  assert.equal((await getExpressionAst("t", "a")).type, "scopeTraversal");
+});
 
 const fast = (name, text, expected) =>
   test(name, { timeout: 5_000 }, async () => {
@@ -59,7 +101,7 @@ fast("comments that never end", "/*".repeat(200_000), /^parse config: \[/);
 test("after the module has stopped, all other calls get a new one", async () => {
   const { starter } = createRequire(import.meta.url)("../../dist/module.js");
   let starts = 0;
-  const convert = starter({
+  const ask = starter({
     start: (bytes) => {
       starts += 1;
       const { exports } = new WebAssembly.Instance(new WebAssembly.Module(bytes));
@@ -73,7 +115,7 @@ test("after the module has stopped, all other calls get a new one", async () => 
     fromBase64: (text) => new Uint8Array(Buffer.from(text, "base64")),
     decode: (bytes) => Buffer.from(bytes).toString(),
   });
-  const results = await Promise.allSettled([convert("t", "a = 1"), convert("t", "a = 2"), convert("t", ")")]);
+  const results = await Promise.allSettled([ask("convert", "t", "a = 1"), ask("convert", "t", "a = 2"), ask("convert", "t", ")")]);
   assert.match(results[0].reason.message, /unreachable/);
   assert.equal(results[1].value, '{"a":2}');
   assert.match(results[2].reason.message, /^parse config/);
